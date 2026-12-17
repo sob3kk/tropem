@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, CircleCheck, Clock, Eye, HandCoins, MapPin, RotateCw, Share, ShieldAlert, X } from 'lucide-react';
 import { MapView, type MapMarker } from '../components/MapView';
-import { Chips, EmptyState, Skeleton, SpeciesIcon, TopBar, useToast } from '../components/ui';
+import { EmptyState, Skeleton, SpeciesIcon, TopBar, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useReport, useSightings, useUserId } from '../lib/hooks';
 import { dateTime, money, timeAgo } from '../lib/format';
@@ -24,11 +24,6 @@ const STATUS: Record<ReportStatus, { label: string; cls: string }> = {
   found: { label: 'Odnaleziony', cls: 'badge-ok' },
   closed: { label: 'Zamknięte', cls: 'badge-neutral' }
 };
-
-function backersLabel(n: number) {
-  if (n === 0) return 'Bądź pierwszą osobą, która się dołoży';
-  return `${n} ${plural(n, 'osoba dołożyła', 'osoby dołożyły', 'osób dołożyło')} się`;
-}
 
 /* Share ----------------------------------------------------------------------- */
 async function shareReport(r: Report, toast: (m: string) => void) {
@@ -172,7 +167,7 @@ export function ReportScreen({ id }: { id: string }) {
           </div>
         )}
 
-        <RewardCard report={r} onPledged={reload} />
+        {r.rewardTotal > 0 && <RewardCard report={r} />}
 
         {(r.description || r.behaviour) && (
           <div className="stack gap-16">
@@ -267,46 +262,7 @@ function Hero({ report }: { report: Report }) {
 }
 
 /* Reward ---------------------------------------------------------------------- */
-const AMOUNTS: { value: number | 'custom'; label: string }[] = [
-  { value: 20, label: '20 zł' },
-  { value: 50, label: '50 zł' },
-  { value: 100, label: '100 zł' },
-  { value: 200, label: '200 zł' },
-  { value: 'custom', label: 'Inna kwota' }
-];
-
-function RewardCard({ report, onPledged }: { report: Report; onPledged: () => void }) {
-  const toast = useToast();
-  const [open, setOpen] = useState(false);
-  const [choice, setChoice] = useState<number | 'custom'>(50);
-  const [custom, setCustom] = useState('');
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const active = report.status === 'lost';
-
-  useEffect(() => {
-    if (choice === 'custom') input.current?.focus();
-  }, [choice]);
-
-  const amount = choice === 'custom' ? Math.floor(Number(custom.replace(',', '.'))) : choice;
-  const valid = Number.isFinite(amount) && amount >= 1 && amount <= 100000;
-
-  async function confirm() {
-    if (!valid) return;
-    setBusy(true);
-    try {
-      await api.pledge(report.id, amount);
-      toast(`Dziękujemy! Dodano ${money(amount)} do nagrody`);
-      setOpen(false);
-      setCustom('');
-      onPledged();
-    } catch {
-      toast('Nie udało się dodać kwoty. Spróbuj ponownie.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
+function RewardCard({ report }: { report: Report }) {
   return (
     <section className="rs-reward" aria-label="Nagroda">
       <div className="row gap-8 rs-reward-label">
@@ -314,45 +270,9 @@ function RewardCard({ report, onPledged }: { report: Report; onPledged: () => vo
         <span>Nagroda za odnalezienie</span>
       </div>
       <div className="rs-reward-amount">{money(report.rewardTotal)}</div>
-      <p className="rs-reward-backers">{backersLabel(report.backers)}</p>
       <p className="rs-reward-note">
-        To deklaracja, nie płatność. Nagrodę wypłaca właściciel bezpośrednio znalazcy, gdy zwierzę wróci do domu — aplikacja nie pobiera
-        ani nie przechowuje pieniędzy.
+        Nagrodę oferuje właściciel i przekazuje ją sam, gdy zwierzę wróci do domu. Tropem nie pośredniczy w płatnościach. Nigdy nie płać nikomu z góry.
       </p>
-
-      {!open ? (
-        <button type="button" className="btn btn-primary btn-block" disabled={!active} onClick={() => setOpen(true)}>
-          Dorzuć do nagrody
-        </button>
-      ) : (
-        <div className="stack gap-12 rs-pledge">
-          <Chips label="Kwota" options={AMOUNTS} value={choice} onChange={setChoice} />
-          {choice === 'custom' && (
-            <div className="field">
-              <div className="rs-amount-input">
-                <input
-                  ref={input}
-                  className="input"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  placeholder="np. 150"
-                  value={custom}
-                  onChange={(e) => setCustom(e.target.value.replace(/[^\d]/g, '').slice(0, 6))}
-                  onKeyDown={(e) => e.key === 'Enter' && confirm()}
-                  aria-label="Własna kwota w złotych"
-                />
-                <span aria-hidden="true">zł</span>
-              </div>
-            </div>
-          )}
-          <button type="button" className="btn btn-primary btn-block" disabled={!valid || busy} onClick={confirm}>
-            {busy ? 'Dodawanie…' : valid ? `Deklaruję ${money(amount)}` : 'Wpisz kwotę'}
-          </button>
-          <button type="button" className="btn rs-cancel" onClick={() => setOpen(false)} disabled={busy}>
-            Anuluj
-          </button>
-        </div>
-      )}
     </section>
   );
 }

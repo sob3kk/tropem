@@ -294,7 +294,7 @@ export function MapScreen() {
           {api.mode === 'demo' && (
             <div className="banner ms-demo">
               <Info size={18} aria-hidden="true" style={{ flex: 'none', marginTop: 1 }} />
-              <span>Tryb demo — dane zapisują się tylko na tym telefonie.</span>
+              <span>Tryb demo — dane zapisują się tylko w tej przeglądarce.</span>
             </div>
           )}
 

@@ -72,27 +72,6 @@ export function useAccount(): Account | null | undefined {
   return account;
 }
 
-/* Device preferences ------------------------------------------------------ */
-const PREFS_KEY = 'tropem-prefs';
-export interface Prefs {
-  /** Finished the welcome screens. */
-  onboarded: boolean;
-  /** Default alert radius for new reports, in km. */
-  radiusKm: number;
-}
-
-export function loadPrefs(): Prefs {
-  try {
-    return { onboarded: false, radiusKm: 3, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
-  } catch {
-    return { onboarded: false, radiusKm: 3 };
-  }
-}
-
-export function savePrefs(patch: Partial<Prefs>) {
-  localStorage.setItem(PREFS_KEY, JSON.stringify({ ...loadPrefs(), ...patch }));
-}
-
 /** Default map centre when location is unknown: Warsaw. */
 export const DEFAULT_CENTER: LatLng = { lat: 52.2297, lng: 21.0122 };
 

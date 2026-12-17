@@ -180,7 +180,7 @@ export function SightingScreen({ id }: { id: string }) {
 
         <div className="hint-card">
           <Eye size={20} aria-hidden="true" />
-          <span>Nie goń zwierzęcia. Zostań w pobliżu i obserwuj — właściciel dostanie powiadomienie.</span>
+          <span>Nie goń zwierzęcia. Zostań w pobliżu i obserwuj — właściciel zobaczy Twoje zgłoszenie na śladzie.</span>
         </div>
 
         <section className="section" aria-labelledby="s-where">

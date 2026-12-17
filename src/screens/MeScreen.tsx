@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
-import { CalendarCheck, CheckCircle2, ChevronRight, Compass, Eye, LogOut, Mail, PawPrint, Plus, PlusSquare, Share, ShieldAlert, UserRound, Users } from 'lucide-react';
+import { useState } from 'react';
+import { CalendarCheck, ChevronRight, Eye, FileText, LogOut, PawPrint, Plus, ShieldAlert, Trash2, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAccount, useReports, useUserId } from '../lib/hooks';
 import { money, timeAgo } from '../lib/format';
-import type { Report, ReportStatus } from '../lib/types';
+import type { Account, Report, ReportStatus } from '../lib/types';
 import { PetAvatar, Skeleton, useToast } from '../components/ui';
+import { LoginPanel } from '../components/LoginPanel';
 import './MeScreen.css';
 
 const STATUS: Record<ReportStatus, { label: string; cls: string }> = {
@@ -21,23 +22,6 @@ function sightingsLabel(n: number): string {
   const mod100 = n % 100;
   const few = mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14);
   return `${n} ${few ? 'zgłoszenia' : 'zgłoszeń'} widzeń`;
-}
-
-function isStandalone(): boolean {
-  const nav = navigator as Navigator & { standalone?: boolean };
-  return nav.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches === true;
-}
-
-function useStandalone(): boolean {
-  const [standalone, setStandalone] = useState(isStandalone);
-  useEffect(() => {
-    const mq = window.matchMedia?.('(display-mode: standalone)');
-    if (!mq) return;
-    const on = () => setStandalone(isStandalone());
-    mq.addEventListener?.('change', on);
-    return () => mq.removeEventListener?.('change', on);
-  }, []);
-  return standalone;
 }
 
 function ReportRow({ report }: { report: Report }) {
@@ -68,17 +52,15 @@ function ReportRow({ report }: { report: Report }) {
   );
 }
 
-function AccountSection() {
-  const account = useAccount();
+function AccountSection({ account }: { account: Account }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  if (!account) return null;
-  const address = account.email ?? account.phone;
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
-  async function signOut() {
+  async function run(action: () => Promise<void>) {
     setBusy(true);
     try {
-      await api.auth.signOut();
+      await action();
     } catch (e) {
       toast((e as Error).message);
       setBusy(false);
@@ -88,44 +70,66 @@ function AccountSection() {
   return (
     <section className="me-section" aria-labelledby="me-account">
       <h2 id="me-account" className="section-title">Konto</h2>
-      {account.anonymous || !address ? (
-        <div className="card card-pad stack gap-12">
-          <div className="row gap-12">
-            <span className="me-account-icon" aria-hidden="true"><UserRound size={22} /></span>
-            <div className="grow">
-              <div className="strong">Bez konta</div>
-              <p className="small muted">Twoje ogłoszenia są przypisane do tego urządzenia. Dodaj e-mail, żeby ich nie stracić po zmianie telefonu.</p>
+      <div className="card me-about">
+        <div className="me-about-row me-account">
+          {account.avatarUrl ? (
+            <img className="me-account-avatar" src={account.avatarUrl} alt="" referrerPolicy="no-referrer" />
+          ) : (
+            <span className="me-account-avatar" aria-hidden="true">{account.name.trim()[0]?.toUpperCase() ?? '?'}</span>
+          )}
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="strong ellipsis">{account.name}</div>
+            {account.email && <div className="xsmall muted ellipsis">{account.email}</div>}
+          </div>
+        </div>
+        <div className="me-about-row">
+          <button type="button" className="btn btn-ghost me-row-btn" onClick={() => run(() => api.auth.signOut())} disabled={busy}>
+            <LogOut size={18} aria-hidden="true" />
+            Wyloguj się
+          </button>
+        </div>
+        <div className="me-about-row">
+          {confirmDelete ? (
+            <div className="stack gap-8 me-delete">
+              <p className="small">Usuniemy konto, Twoje ogłoszenia, zgłoszenia widzeń i zdjęcia. Tego nie da się cofnąć.</p>
+              <div className="row gap-8">
+                <button type="button" className="btn btn-sm me-danger" onClick={() => run(() => api.auth.deleteAccount())} disabled={busy}>
+                  Usuń na zawsze
+                </button>
+                <button type="button" className="btn btn-sm btn-secondary" onClick={() => setConfirmDelete(false)} disabled={busy}>
+                  Anuluj
+                </button>
+              </div>
             </div>
-          </div>
-          <a className="btn btn-secondary btn-block" href="#/login">
-            <Mail size={20} aria-hidden="true" />
-            Dodaj e-mail
-          </a>
-        </div>
-      ) : (
-        <div className="card me-about">
-          <div className="me-about-row">
-            <span className="row gap-8 grow" style={{ minWidth: 0 }}>
-              <CheckCircle2 size={20} aria-hidden="true" style={{ color: 'var(--ok)', flex: 'none' }} />
-              <span className="ellipsis">{address}</span>
-            </span>
-          </div>
-          <div className="me-about-row">
-            <button type="button" className="btn btn-ghost" style={{ paddingLeft: 0 }} onClick={signOut} disabled={busy}>
-              <LogOut size={18} aria-hidden="true" />
-              Wyloguj się
+          ) : (
+            <button type="button" className="btn btn-ghost me-row-btn me-danger-text" onClick={() => setConfirmDelete(true)}>
+              <Trash2 size={18} aria-hidden="true" />
+              Usuń konto i dane
             </button>
-          </div>
+          )}
         </div>
-      )}
+      </div>
     </section>
   );
 }
 
 export function MeScreen() {
+  const account = useAccount();
   const uid = useUserId();
   const { data: reports, loading, error } = useReports();
-  const standalone = useStandalone();
+
+  if (account === null) {
+    return (
+      <div className="screen me">
+        <header className="me-header">
+          <h1 className="large-title">Moje</h1>
+        </header>
+        <div className="me-body">
+          <LoginPanel title="Zaloguj się" reason="Tu znajdziesz swoje ogłoszenia i ustawienia konta. Przeglądanie mapy i ogłoszeń działa bez logowania." />
+        </div>
+      </div>
+    );
+  }
 
   const mine = uid
     ? reports
@@ -136,7 +140,7 @@ export function MeScreen() {
           return b.createdAt.localeCompare(a.createdAt);
         })
     : [];
-  const showSkeleton = (loading && reports.length === 0) || uid === null;
+  const showSkeleton = (loading && reports.length === 0) || uid === null || account === undefined;
 
   return (
     <div className="screen me">
@@ -171,7 +175,7 @@ export function MeScreen() {
               </div>
               <h3 style={{ fontSize: 18 }}>Nie masz jeszcze ogłoszeń</h3>
               <p className="small muted" style={{ maxWidth: 300 }}>
-                Gdy zaginie Twój zwierzak, dodaj ogłoszenie — osoby w okolicy od razu dostaną powiadomienie.
+                Gdy zaginie Twój zwierzak, dodaj ogłoszenie — od razu pojawi się na mapie dla osób w okolicy.
               </p>
               <a className="btn btn-primary" href="#/new" style={{ marginTop: 6 }}>
                 <Plus size={20} aria-hidden="true" />
@@ -188,44 +192,7 @@ export function MeScreen() {
         </section>
 
         {/* Account --------------------------------------------------------- */}
-        <AccountSection />
-
-        {/* Install --------------------------------------------------------- */}
-        <section className="me-section" aria-labelledby="me-install">
-          <div className="me-section-head">
-            <h2 id="me-install" className="section-title">Zainstaluj na iPhonie</h2>
-          </div>
-          {standalone ? (
-            <div className="card card-pad row gap-12">
-              <CheckCircle2 size={24} aria-hidden="true" style={{ color: 'var(--ok)', flex: 'none' }} />
-              <div className="grow">
-                <span className="badge badge-ok">Aplikacja zainstalowana</span>
-                <p className="small muted" style={{ marginTop: 6 }}>Tropem działa z ekranu początkowego jak zwykła aplikacja.</p>
-              </div>
-            </div>
-          ) : (
-            <div className="card card-pad stack gap-4">
-              <p className="small muted">Dodaj Tropem do ekranu początkowego — będzie zawsze pod ręką, na pełnym ekranie.</p>
-              <ol className="me-steps">
-                <li className="me-step">
-                  <span className="me-step-num" aria-hidden="true">1</span>
-                  <span className="grow">Otwórz tę stronę w <strong>Safari</strong></span>
-                  <span className="me-step-icon"><Compass size={20} aria-hidden="true" /></span>
-                </li>
-                <li className="me-step">
-                  <span className="me-step-num" aria-hidden="true">2</span>
-                  <span className="grow">Stuknij <strong>Udostępnij</strong> na dolnym pasku</span>
-                  <span className="me-step-icon"><Share size={20} aria-hidden="true" /></span>
-                </li>
-                <li className="me-step">
-                  <span className="me-step-num" aria-hidden="true">3</span>
-                  <span className="grow">Wybierz <strong>Do ekranu początkowego</strong></span>
-                  <span className="me-step-icon"><PlusSquare size={20} aria-hidden="true" /></span>
-                </li>
-              </ol>
-            </div>
-          )}
-        </section>
+        {account && <AccountSection account={account} />}
 
         {/* Safety ---------------------------------------------------------- */}
         <section className="me-section" aria-labelledby="me-safety">
@@ -248,7 +215,7 @@ export function MeScreen() {
 
         {/* About ----------------------------------------------------------- */}
         <section className="me-section" aria-labelledby="me-about">
-          <h2 id="me-about" className="section-title">O aplikacji</h2>
+          <h2 id="me-about" className="section-title">O serwisie</h2>
           <div className="card me-about">
             <div className="me-about-row">
               <span className="row gap-8">
@@ -257,13 +224,17 @@ export function MeScreen() {
                   style={{ background: api.mode === 'demo' ? 'var(--accent)' : 'var(--ok)' }}
                   aria-hidden="true"
                 />
-                {api.mode === 'demo' ? 'Tryb demo: dane tylko na tym urządzeniu' : 'Połączono z serwerem Tropem'}
+                {api.mode === 'demo' ? 'Tryb demo: dane tylko w tej przeglądarce' : 'Połączono z serwerem Tropem'}
               </span>
             </div>
             <div className="me-about-row">
               <span>Wersja</span>
-              <span className="muted">0.1.0</span>
+              <span className="muted">0.2.0</span>
             </div>
+            <a className="me-about-row me-link" href="#/prywatnosc">
+              <span className="row gap-8"><FileText size={18} aria-hidden="true" />Regulamin i prywatność</span>
+              <ChevronRight size={18} aria-hidden="true" className="muted" />
+            </a>
           </div>
         </section>
       </div>

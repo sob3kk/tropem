@@ -23,9 +23,8 @@ export interface Report {
   placeLabel: string;
   status: ReportStatus;
   alertRadiusKm: number;
-  /** Sum of all pledges, including the owner's own. */
+  /** Reward the owner offers for finding the animal (0 = none). */
   rewardTotal: number;
-  backers: number;
   sightingsCount: number;
   lastSightingAt: string | null;
 }
@@ -41,14 +40,6 @@ export interface Sighting {
   certainty: Certainty;
   note: string;
   photoUrl: string | null;
-}
-
-export interface Pledge {
-  id: string;
-  reportId: string;
-  userId: string;
-  amount: number;
-  createdAt: string;
 }
 
 export interface NewReportInput {
@@ -75,43 +66,48 @@ export interface NewSightingInput {
   photo: File | null;
 }
 
-export type LoginKind = 'email' | 'phone';
+export type Provider = 'google' | 'facebook';
 
 export interface Account {
   userId: string;
+  name: string;
   email: string | null;
-  phone: string | null;
-  /** Signed in without an e-mail or phone number. */
-  anonymous: boolean;
+  avatarUrl: string | null;
 }
 
 export interface AuthApi {
-  /** The signed-in account, or null when nobody is signed in yet. */
+  /** The signed-in account, or null when nobody is signed in. */
   current(): Promise<Account | null>;
-  /** Which one-time-code logins the backend can deliver. */
-  methods(): Promise<Record<LoginKind, boolean>>;
-  /** Send a one-time code. An anonymous user keeps their reports: the address is attached to the same account. */
-  sendCode(kind: LoginKind, address: string): Promise<void>;
-  verifyCode(kind: LoginKind, address: string, code: string): Promise<void>;
+  /** Which sign-in providers are switched on in the backend. */
+  providers(): Promise<Record<Provider, boolean>>;
+  /** Leaves the page for the provider's sign-in and comes back to the current screen. */
+  signIn(provider: Provider): Promise<void>;
   signOut(): Promise<void>;
+  /** Deletes the user's reports, sightings, photos and account. */
+  deleteAccount(): Promise<void>;
   /** Called after sign-in, sign-out or a change of account. Returns unsubscribe. */
   onChange(cb: () => void): () => void;
-  /** Demo mode only: the code that always works, shown on the code screen. */
-  demoCode?: string;
+}
+
+/** Thrown when an action needs a signed-in user. */
+export class NotSignedInError extends Error {
+  constructor() {
+    super('Zaloguj się, żeby to zrobić.');
+    this.name = 'NotSignedInError';
+  }
 }
 
 export interface Api {
   /** 'supabase' when connected to the shared backend, 'demo' when data stays on this device. */
   mode: 'supabase' | 'demo';
   auth: AuthApi;
-  /** The signed-in user's id; signs in anonymously when nobody is signed in. */
+  /** The signed-in user's id. Throws NotSignedInError when nobody is signed in. */
   userId(): Promise<string>;
   listReports(): Promise<Report[]>;
   getReport(id: string): Promise<Report | null>;
   listSightings(reportId: string): Promise<Sighting[]>;
   createReport(input: NewReportInput): Promise<Report>;
   createSighting(input: NewSightingInput): Promise<Sighting>;
-  pledge(reportId: string, amount: number): Promise<void>;
   setStatus(reportId: string, status: ReportStatus): Promise<void>;
   /** Called whenever reports or sightings change (realtime in supabase mode). Returns unsubscribe. */
   subscribe(onChange: () => void): () => void;

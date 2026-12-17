@@ -1,12 +1,13 @@
 # Tropem
 
-Sąsiedzka sieć do szukania zaginionych zwierząt. Aplikacja webowa (PWA), którą instaluje się na iPhonie z Safari: **Udostępnij → Do ekranu początkowego**.
+Sąsiedzka sieć do szukania zaginionych zwierząt. Strona działa w przeglądarce na komputerze i na telefonie.
 
 - mapa zaginionych zwierząt w okolicy,
 - zgłoszenie zaginięcia ze zdjęciami, miejscem, czasem i nagrodą,
 - zgłaszanie widzeń — na karcie zwierzaka powstaje ślad na mapie,
-- nagroda jako publiczna deklaracja, do której inni mogą dorzucić (aplikacja nie pobiera pieniędzy),
-- dane na żywo dla wszystkich użytkowników (Supabase) albo tryb demo na jednym urządzeniu.
+- opcjonalna nagroda od właściciela (strona nie pośredniczy w płatnościach),
+- przeglądanie bez konta, dodawanie po zalogowaniu przez Google lub Facebooka,
+- dane na żywo dla wszystkich użytkowników (Supabase) albo tryb demo w jednej przeglądarce.
 
 ## Uruchomienie lokalnie
 
@@ -15,27 +16,39 @@ npm install
 npm run dev
 ```
 
-Bez konfiguracji aplikacja działa w **trybie demo** (dane w przeglądarce, przykładowe ogłoszenia z Warszawy).
+Bez konfiguracji aplikacja działa w **trybie demo** (dane w przeglądarce, przykładowe ogłoszenia z Warszawy, logowanie „Google/Facebook” działa na niby).
 
 ## Podłączenie Supabase (wspólne dane)
 
 1. Załóż darmowy projekt na <https://supabase.com>.
 2. **SQL Editor → New query** — wklej zawartość [`supabase/schema.sql`](supabase/schema.sql) i uruchom.
-3. **Authentication → Sign In / Providers** — włącz **Allow anonymous sign-ins** (użytkownicy nie muszą zakładać kont).
+3. **Authentication → Sign In / Providers** — włącz **Google** i **Facebook** (szczegóły niżej). Przeglądanie działa bez konta, dodawanie wymaga logowania.
 4. **Project Settings → API** — skopiuj *Project URL* i klucz *anon public*.
 5. Lokalnie: skopiuj `.env.example` do `.env.local` i wpisz te wartości.
 6. Na GitHubie: **Settings → Secrets and variables → Actions → Variables** — dodaj `VITE_SUPABASE_URL` i `VITE_SUPABASE_ANON_KEY`, potem uruchom ponownie workflow *Deploy to GitHub Pages*.
 
 Klucz *anon* jest publiczny z założenia — dostęp do danych chronią reguły Row Level Security ze `schema.sql`.
 
-### Logowanie kodem z e-maila
+Bazę założoną starszą wersją `schema.sql` zaktualizuj plikami z [`supabase/migrations`](supabase/migrations) (po kolei, każdy raz).
 
-Ekran powitalny pozwala wejść bez konta albo zalogować się jednorazowym kodem. Konto bez logowania, któremu ktoś doda e-mail, zachowuje swoje ogłoszenia.
+### Logowanie przez Google i Facebooka
 
-1. **Authentication → Emails → Templates** — w szablonach *Confirm signup*, *Magic Link* i *Change Email Address* wstaw kod, np. `<p>Twój kod do Tropem: <strong>{{ .Token }}</strong></p>`. Bez tego e-mail zawiera tylko link, a aplikacja czeka na kod.
-2. **Authentication → URL Configuration** — *Site URL* ustaw na adres aplikacji (np. `https://sob3kk.github.io/tropem/`).
-3. **Authentication → Emails → SMTP Settings** — wbudowana poczta Supabase wysyła tylko do członków zespołu projektu i kilka wiadomości na godzinę. Dla prawdziwych użytkowników podłącz własny serwer SMTP (np. Resend, Brevo).
-4. Logowanie numerem telefonu pojawi się samo, gdy w **Sign In / Providers → Phone** włączysz dostawcę SMS (np. Twilio).
+Adres zwrotny dla obu dostawców (*callback URL*): `https://<twój-projekt>.supabase.co/auth/v1/callback`.
+
+**Google**
+1. <https://console.cloud.google.com> → nowy projekt → **APIs & Services → OAuth consent screen**: typ *External*, nazwa „Tropem”, e-mail kontaktowy, link do polityki prywatności `https://sob3kk.github.io/tropem/#/prywatnosc`. Opublikuj aplikację (*Publish app*).
+2. **Credentials → Create credentials → OAuth client ID** → *Web application*. W *Authorized redirect URIs* wpisz adres zwrotny z góry.
+3. Skopiuj *Client ID* i *Client secret* do Supabase: **Authentication → Sign In / Providers → Google** → włącz → zapisz.
+
+**Facebook**
+1. <https://developers.facebook.com> → **My Apps → Create app** → przypadek użycia *Authenticate and request data from users with Facebook Login*.
+2. **Facebook Login → Settings** → *Valid OAuth Redirect URIs*: adres zwrotny z góry.
+3. **App settings → Basic**: link do polityki prywatności i do instrukcji usuwania danych — oba `https://sob3kk.github.io/tropem/#/prywatnosc`. Skopiuj *App ID* i *App secret* do Supabase: **Sign In / Providers → Facebook**.
+4. Przełącz aplikację w tryb **Live** — w trybie deweloperskim zalogować się mogą tylko osoby dodane jako testerzy.
+
+**Supabase → Authentication → URL Configuration**: *Site URL* `https://sob3kk.github.io/tropem/`, a w *Redirect URLs* dodaj też `http://localhost:5173/**` do testów lokalnych. Logowanie anonimowe można wyłączyć.
+
+Strona sama pokazuje tylko te przyciski logowania, które są włączone w Supabase.
 
 ## Wdrożenie
 

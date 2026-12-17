@@ -1,10 +1,11 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
-import type { Api, AuthApi, NewReportInput, NewSightingInput, Report, ReportStatus, Sighting } from './types';
+import { NotSignedInError, type Api, type AuthApi, type Account, type Provider, type NewReportInput, NewSightingInput, Report, ReportStatus, Sighting } from './types';
 import { shrinkImage } from './image';
+import { finishRedirect, rememberReturn } from './authReturn';
 
 /**
- * Shared backend. Schema: supabase/schema.sql. Users sign in anonymously (no account needed),
- * so "Anonymous sign-ins" must be enabled in the Supabase dashboard (Authentication → Sign In / Providers).
+ * Shared backend. Schema: supabase/schema.sql. Anyone can browse; adding anything needs a Google or Facebook
+ * sign-in (Authentication → Sign In / Providers in the Supabase dashboard).
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -16,7 +17,7 @@ function toReport(r: Row): Report {
     description: r.description ?? '', behaviour: r.behaviour ?? '', photoUrls: r.photo_urls ?? [],
     lastSeenAt: r.last_seen_at, location: { lat: r.lat, lng: r.lng }, placeLabel: r.place_label ?? '',
     status: r.status, alertRadiusKm: r.alert_radius_km, rewardTotal: Number(r.reward_total ?? 0),
-    backers: Number(r.backers ?? 0), sightingsCount: Number(r.sightings_count ?? 0), lastSightingAt: r.last_sighting_at ?? null
+    sightingsCount: Number(r.sightings_count ?? 0), lastSightingAt: r.last_sighting_at ?? null
   };
 }
 
@@ -29,23 +30,34 @@ function toSighting(r: Row): Sighting {
 }
 
 export function createSupabaseApi(url: string, anonKey: string): Api {
-  const sb: SupabaseClient = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+  const sb: SupabaseClient = createClient(url, anonKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' }
+  });
   let uidPromise: Promise<string> | null = null;
   const listeners = new Set<() => void>();
   let channel: RealtimeChannel | null = null;
 
+  /** A signed-in Google/Facebook user. Old anonymous sessions from earlier versions do not count. */
+  async function sessionUser() {
+    const { data } = await sb.auth.getSession();
+    const u = data.session?.user;
+    if (!u) return null;
+    if (u.is_anonymous) {
+      await sb.auth.signOut({ scope: 'local' });
+      return null;
+    }
+    return u;
+  }
+
   function userId(): Promise<string> {
     if (!uidPromise) {
-      uidPromise = (async () => {
-        const { data } = await sb.auth.getSession();
-        if (data.session) return data.session.user.id;
-        const { data: signed, error } = await sb.auth.signInAnonymously();
-        if (error || !signed.user) {
+      uidPromise = sessionUser().then((u) => {
+        if (!u) {
           uidPromise = null;
-          throw new Error('Nie udało się połączyć z serwerem. Sprawdź internet i spróbuj ponownie.');
+          throw new NotSignedInError();
         }
-        return signed.user.id;
-      })();
+        return u.id;
+      });
     }
     return uidPromise;
   }
@@ -60,10 +72,12 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
   }
 
   // Auth ----------------------------------------------------------------
+  // Once Supabase has read the sign-in result from the address, tidy the address and go back to the screen the user left.
+  sb.auth.getSession().finally(finishRedirect);
   const authListeners = new Set<() => void>();
   sb.auth.onAuthStateChange((event, session) => {
     if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
-    uidPromise = session ? Promise.resolve(session.user.id) : null;
+    uidPromise = session && !session.user.is_anonymous ? Promise.resolve(session.user.id) : null;
     // Defer: listeners call back into supabase, which must not happen inside this callback.
     setTimeout(() => {
       authListeners.forEach((l) => l());
@@ -71,71 +85,50 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     });
   });
 
-  /** How the code that was last sent must be verified (a new login, or an address added to an anonymous account). */
-  const pendingType = new Map<string, 'email' | 'sms' | 'email_change' | 'phone_change'>();
-
-  function authError(e: { code?: string; message: string }): Error {
-    const byCode: Record<string, string> = {
-      over_email_send_rate_limit: 'Wysłaliśmy już kilka kodów. Spróbuj ponownie za kilka minut.',
-      over_sms_send_rate_limit: 'Wysłaliśmy już kilka kodów. Spróbuj ponownie za kilka minut.',
-      over_request_rate_limit: 'Za dużo prób. Spróbuj ponownie za kilka minut.',
-      otp_expired: 'Kod jest nieprawidłowy albo wygasł. Wyślij nowy.',
-      email_address_invalid: 'Ten adres e-mail wygląda na nieprawidłowy.',
-      validation_failed: 'Sprawdź, czy adres jest wpisany poprawnie.',
-      phone_provider_disabled: 'Logowanie numerem telefonu nie jest jeszcze włączone.',
-      email_provider_disabled: 'Logowanie e-mailem nie jest jeszcze włączone.'
-    };
-    return new Error((e.code && byCode[e.code]) || 'Nie udało się: ' + e.message);
-  }
-
   const auth: AuthApi = {
-    async current() {
-      const { data } = await sb.auth.getSession();
-      const u = data.session?.user;
+    async current(): Promise<Account | null> {
+      const u = await sessionUser();
       if (!u) return null;
-      return { userId: u.id, email: u.email || null, phone: u.phone || null, anonymous: !!u.is_anonymous };
+      const m = u.user_metadata ?? {};
+      return {
+        userId: u.id,
+        name: m.full_name || m.name || u.email || 'Użytkownik',
+        email: u.email || null,
+        avatarUrl: m.avatar_url || m.picture || null
+      };
     },
-    async methods() {
+    async providers() {
       try {
         const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey } });
         const s = await res.json();
-        return { email: !!s.external?.email, phone: !!s.external?.phone };
+        return { google: !!s.external?.google, facebook: !!s.external?.facebook };
       } catch {
-        return { email: true, phone: false };
+        return { google: false, facebook: false };
       }
     },
-    async sendCode(kind, address) {
-      const key = kind + ':' + address;
-      const { data } = await sb.auth.getSession();
-      if (data.session?.user.is_anonymous) {
-        // Attach the address to the anonymous account, so its reports stay with the user.
-        const { error } = await sb.auth.updateUser(kind === 'email' ? { email: address } : { phone: address });
-        if (!error) {
-          pendingType.set(key, kind === 'email' ? 'email_change' : 'phone_change');
-          return;
-        }
-        // The address already has an account: log in to that one instead.
-        if (error.code !== 'email_exists' && error.code !== 'phone_exists') throw authError(error);
-      }
-      const { error } = await sb.auth.signInWithOtp(
-        kind === 'email' ? { email: address, options: { shouldCreateUser: true } } : { phone: address, options: { shouldCreateUser: true } }
-      );
-      if (error) throw authError(error);
-      pendingType.set(key, kind === 'email' ? 'email' : 'sms');
-    },
-    async verifyCode(kind, address, code) {
-      const type = pendingType.get(kind + ':' + address) ?? (kind === 'email' ? 'email' : 'sms');
-      const token = code.trim();
-      const { error } =
-        type === 'email' || type === 'email_change'
-          ? await sb.auth.verifyOtp({ email: address, token, type })
-          : await sb.auth.verifyOtp({ phone: address, token, type });
-      if (error) throw authError(error);
-      pendingType.clear();
+    async signIn(provider: Provider) {
+      rememberReturn();
+      const { error } = await sb.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: location.origin + location.pathname, scopes: provider === 'facebook' ? 'email,public_profile' : undefined }
+      });
+      if (error) throw new Error('Nie udało się otworzyć logowania: ' + error.message);
     },
     async signOut() {
       const { error } = await sb.auth.signOut();
-      if (error) throw authError(error);
+      uidPromise = null;
+      if (error) throw new Error('Nie udało się wylogować: ' + error.message);
+    },
+    async deleteAccount() {
+      const uid = await userId();
+      // Photos first: the database function cannot reach Storage files.
+      for (const folder of ['reports', 'sightings']) {
+        const { data: files } = await sb.storage.from('photos').list(`${uid}/${folder}`, { limit: 1000 });
+        if (files?.length) await sb.storage.from('photos').remove(files.map((f) => `${uid}/${folder}/${f.name}`));
+      }
+      const { error } = await sb.rpc('delete_my_account');
+      if (error) throw new Error('Nie udało się usunąć konta: ' + error.message);
+      await sb.auth.signOut({ scope: 'local' });
       uidPromise = null;
     },
     onChange(cb) {
@@ -172,10 +165,10 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
         await sb.from('reports').insert({
           owner_id: uid, name: input.name, species: input.species, breed: input.breed, description: input.description,
           behaviour: input.behaviour, photo_urls: photoUrls, last_seen_at: new Date(input.lastSeenAt).toISOString(),
-          lat: input.location.lat, lng: input.location.lng, place_label: input.placeLabel, alert_radius_km: input.alertRadiusKm
+          lat: input.location.lat, lng: input.location.lng, place_label: input.placeLabel, alert_radius_km: input.alertRadiusKm,
+          reward: input.reward
         }).select('id').single()
       ) as Row;
-      if (input.reward > 0) check(await sb.from('pledges').insert({ report_id: row.id, user_id: uid, amount: input.reward }));
       const created = await this.getReport(row.id);
       if (!created) throw new Error('Zgłoszenie zapisane, ale nie udało się go odczytać.');
       return created;
@@ -192,10 +185,6 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       );
       return toSighting(row as Row);
     },
-    async pledge(reportId, amount) {
-      const uid = await userId();
-      check(await sb.from('pledges').insert({ report_id: reportId, user_id: uid, amount }));
-    },
     async setStatus(reportId, status: ReportStatus) {
       await userId();
       check(await sb.from('reports').update({ status }).eq('id', reportId));
@@ -209,7 +198,6 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
           .channel('tropem-changes')
           .on('postgres_changes', { event: '*', schema: 'public', table: 'reports' }, fire)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'sightings' }, fire)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'pledges' }, fire)
           .subscribe();
       }
       return () => {

@@ -27,3 +27,14 @@
 .me-about-row + .me-about-row { border-top: 1px solid var(--line); }
 .me-status-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .me-account-icon { width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); display: flex; align-items: center; justify-content: center; }
+.me-account { gap: 12px; justify-content: flex-start; padding: 10px 0; }
+.me-account-avatar {
+  width: 44px; height: 44px; flex: none; border-radius: 50%; object-fit: cover;
+  background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; font-size: 18px;
+  display: flex; align-items: center; justify-content: center;
+}
+.me-row-btn { padding-left: 0; }
+.me-danger-text { color: var(--danger); }
+.me-danger { background: var(--danger); color: #fff; }
+.me-delete { padding: 12px 0; }
+.me-link { color: var(--ink); text-decoration: none; }

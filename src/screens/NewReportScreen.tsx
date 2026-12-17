@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { HandCoins, Loader2 } from 'lucide-react';
 import { api } from '../lib/api';
-import { DEFAULT_CENTER, loadPrefs } from '../lib/hooks';
+import { DEFAULT_CENTER } from '../lib/hooks';
 import { navigate } from '../lib/router';
 import { money, toLocalInput } from '../lib/format';
 import { SPECIES_LABEL, type LatLng, type Species } from '../lib/types';
@@ -88,7 +88,7 @@ export function NewReportScreen() {
   const [lastSeen, setLastSeen] = useState(() => toLocalInput(new Date()));
   const [rewardChoice, setRewardChoice] = useState<RewardChoice>('0');
   const [customReward, setCustomReward] = useState('');
-  const [radius, setRadius] = useState(() => loadPrefs().radiusKm);
+  const [radius, setRadius] = useState(3);
 
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
@@ -358,16 +358,16 @@ export function NewReportScreen() {
           <div className="nr-note">
             <HandCoins size={18} aria-hidden="true" />
             <span>
-              Nagroda to deklaracja widoczna dla wszystkich. Płacisz ją sam(a) osobie, która pomogła — aplikacja nie pobiera
-              żadnych pieniędzy. Inni mogą dorzucić się do nagrody.
+              Kwota będzie widoczna w ogłoszeniu. Nagrodę przekazujesz sam(a) osobie, która pomogła — Tropem nie pośredniczy
+              w płatnościach.
             </span>
           </div>
         </Section>
 
         {/* e) Alert radius */}
-        <Section id="nr-h-radius" step={5} title="Zasięg powiadomień">
-          <p className="hint" style={{ marginTop: -6 }}>Powiadomimy osoby w tym promieniu od miejsca zaginięcia.</p>
-          <Chips label="Zasięg powiadomień" options={RADIUS_OPTIONS} value={radius} onChange={setRadius} />
+        <Section id="nr-h-radius" step={5} title="Obszar poszukiwań">
+          <p className="hint" style={{ marginTop: -6 }}>Jak daleko od miejsca zaginięcia warto szukać.</p>
+          <Chips label="Obszar poszukiwań" options={RADIUS_OPTIONS} value={radius} onChange={setRadius} />
           <div className="nr-radius-map" aria-hidden="true">
             <MapView
               key={radius}
