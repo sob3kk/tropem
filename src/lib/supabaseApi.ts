@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import type { Api, NewReportInput, NewSightingInput, Report, ReportStatus, Sighting } from './types';
 import { shrinkImage } from './image';
 
@@ -31,6 +31,8 @@ function toSighting(r: Row): Sighting {
 export function createSupabaseApi(url: string, anonKey: string): Api {
   const sb: SupabaseClient = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
   let uidPromise: Promise<string> | null = null;
+  const listeners = new Set<() => void>();
+  let channel: RealtimeChannel | null = null;
 
   function userId(): Promise<string> {
     if (!uidPromise) {
@@ -113,14 +115,23 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       check(await sb.from('reports').update({ status }).eq('id', reportId));
     },
     subscribe(onChange) {
-      const ch = sb
-        .channel('tropem-changes')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'reports' }, onChange)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'sightings' }, onChange)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'pledges' }, onChange)
-        .subscribe();
+      // One realtime channel shared by every screen; Supabase refuses a second channel of the same name.
+      listeners.add(onChange);
+      if (!channel) {
+        const fire = () => listeners.forEach((l) => l());
+        channel = sb
+          .channel('tropem-changes')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'reports' }, fire)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'sightings' }, fire)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'pledges' }, fire)
+          .subscribe();
+      }
       return () => {
-        sb.removeChannel(ch);
+        listeners.delete(onChange);
+        if (listeners.size === 0 && channel) {
+          sb.removeChannel(channel);
+          channel = null;
+        }
       };
     }
   };

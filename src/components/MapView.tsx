@@ -65,6 +65,7 @@ export function MapView({
     m.attributionControl.setPrefix(false);
     layer.current = L.layerGroup().addTo(m);
     m.on('moveend', () => {
+      if (map.current !== m) return; // map already removed (screen closed mid-animation)
       const c = m.getCenter();
       cbs.current.onMove?.({ lat: c.lat, lng: c.lng });
     });
@@ -80,6 +81,8 @@ export function MapView({
     ro.observe(el.current);
     return () => {
       ro.disconnect();
+      m.off();
+      m.stop();
       m.remove();
       map.current = null;
     };
