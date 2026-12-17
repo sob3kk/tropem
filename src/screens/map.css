@@ -1,0 +1,72 @@
+/* Map (home) screen. Classes prefixed ms- to stay clear of other screens. */
+
+.ms-root { position: absolute; inset: 0; overflow: hidden; background: var(--map-bg); }
+
+/* Own stacking context so Leaflet's pane z-indexes stay under the overlays. */
+.ms-map { position: absolute; inset: 0; z-index: 0; }
+/* Keep the OpenStreetMap attribution visible above the collapsed sheet (PEEK in MapScreen.tsx). */
+.ms-map .leaflet-bottom { bottom: 212px; }
+
+/* Floating header ---------------------------------------------------------- */
+.ms-top {
+  position: absolute; z-index: 3; left: 12px; right: 12px; top: calc(var(--safe-top) + 10px);
+  display: flex; align-items: center; gap: 10px; pointer-events: none;
+}
+.ms-top > * { pointer-events: auto; }
+.ms-brand {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px;
+  padding: 6px 16px 6px 6px; border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(180%) blur(18px); -webkit-backdrop-filter: saturate(180%) blur(18px);
+  box-shadow: var(--shadow);
+}
+.ms-logo {
+  width: 40px; height: 40px; flex: none; border-radius: 50%;
+  background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center;
+}
+.ms-title { font-size: 18px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
+.ms-sub { font-size: 12.5px; color: var(--muted); line-height: 1.3; }
+.ms-locate { width: 52px; height: 52px; }
+.ms-locate[data-active='true'] { color: #1a73e8; }
+.ms-spin { animation: ms-spin 0.9s linear infinite; }
+@keyframes ms-spin { to { transform: rotate(360deg); } }
+
+/* Pins (map pins may use fixed colours) ------------------------------------ */
+.pin .pin-avatar { transition: transform 0.15s ease; }
+.pin.selected .pin-avatar { border-color: #b4440b; transform: scale(1.14); }
+.pin.found { opacity: 0.8; }
+
+/* Preview card ------------------------------------------------------------- */
+.ms-preview {
+  position: absolute; z-index: 4; left: 12px; right: 12px;
+  display: flex; align-items: center; gap: 12px; padding: 12px 8px 12px 12px;
+  animation: ms-rise 0.2s ease-out;
+}
+.ms-preview .ms-close { align-self: flex-start; margin: -6px -2px 0 0; color: var(--muted); }
+.ms-see { margin-left: auto; min-height: 44px; padding: 0 12px 0 16px; gap: 2px; }
+@keyframes ms-rise { from { opacity: 0; transform: translateY(10px); } }
+
+/* Bottom sheet ------------------------------------------------------------- */
+.ms-sheet {
+  position: absolute; z-index: 5; left: 0; right: 0; bottom: 0;
+  height: calc(100% - var(--safe-top) - 84px);
+  display: flex; flex-direction: column;
+  background: var(--bg); border-radius: 22px 22px 0 0;
+  box-shadow: 0 -2px 24px rgba(27, 31, 35, 0.16);
+  transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1);
+  will-change: transform;
+}
+.ms-sheet-head { flex: none; padding: 0 16px 10px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ms-grabber {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 26px; margin: 0; padding: 0; border: 0; background: none; cursor: grab;
+}
+.ms-grabber span { width: 40px; height: 5px; border-radius: 3px; background: var(--line-strong); }
+.ms-sheet-title { min-height: 36px; margin-bottom: 8px; }
+.ms-sheet-body { flex: 1 1 auto; min-height: 0; padding: 4px 16px 24px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+
+.ms-demo { margin-bottom: 12px; }
+.ms-error { align-items: center; margin-bottom: 12px; }
+.ms-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ms-list .list-row { transition: transform 0.08s ease; }
+.ms-filter-empty { align-items: center; text-align: center; padding: 20px 0; }

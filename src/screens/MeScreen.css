@@ -1,0 +1,28 @@
+.me { padding-bottom: 40px; }
+.me-header { padding: calc(var(--safe-top) + 20px) 18px 8px; }
+.me-body { padding: 8px 18px 0; display: flex; flex-direction: column; gap: 32px; }
+.me-section { display: flex; flex-direction: column; gap: 12px; }
+.me-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.me-list { display: flex; flex-direction: column; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.me-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.me-row-chevron { flex: none; color: var(--line-strong); }
+
+.me-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 28px 20px; }
+.me-empty-icon { width: 56px; height: 56px; border-radius: 18px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
+
+.me-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.me-step { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
+.me-step + .me-step { border-top: 1px solid var(--line); }
+.me-step-num { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.me-step-icon { flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--surface-2); color: #1a73e8; display: flex; align-items: center; justify-content: center; }
+
+.me-tips { list-style: none; margin: 0; padding: 0; }
+.me-tip { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; font-size: 15px; line-height: 1.4; }
+.me-tip + .me-tip { border-top: 1px solid var(--line); }
+.me-tip svg { flex: none; margin-top: 1px; color: var(--accent); }
+
+.me-about { padding: 4px 16px; }
+.me-about-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; font-size: 15px; }
+.me-about-row + .me-about-row { border-top: 1px solid var(--line); }
+.me-status-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }

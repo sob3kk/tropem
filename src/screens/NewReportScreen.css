@@ -1,0 +1,16 @@
+/* New report (form basics come from SightingScreen.css). */
+.nr-intro { font-size: 15px; color: var(--muted); }
+.nr-section { display: flex; flex-direction: column; gap: 14px; }
+.nr-section-head { display: flex; align-items: center; gap: 10px; }
+.nr-step { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+
+.nr-amount { position: relative; }
+.nr-amount .input { padding-right: 44px; }
+.nr-amount-suffix { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 600; pointer-events: none; }
+
+.nr-note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); color: var(--ink-2); font-size: 13.5px; line-height: 1.45; }
+.nr-note svg { flex: none; margin-top: 1px; color: var(--accent); }
+
+.nr-radius-map { position: relative; height: 140px; border-radius: var(--r-lg); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+.nr-radius-map .map { pointer-events: none; }
+.nr-radius-label { position: absolute; left: 10px; bottom: 10px; z-index: 600; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: var(--r-pill); box-shadow: var(--shadow); }

@@ -1,0 +1,83 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from './api';
+import type { LatLng, Report, Sighting } from './types';
+
+interface Loadable<T> {
+  data: T;
+  loading: boolean;
+  error: string | null;
+  reload: () => void;
+}
+
+/** Loads with `fetcher`, and reloads whenever the backend reports a change. */
+function useLive<T>(fetcher: () => Promise<T>, initial: T, deps: unknown[]): Loadable<T> {
+  const [data, setData] = useState<T>(initial);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+
+  useEffect(() => api.subscribe(reload), [reload]);
+
+  useEffect(() => {
+    let alive = true;
+    fetcher()
+      .then((d) => alive && (setData(d), setError(null)))
+      .catch((e: Error) => alive && setError(e.message || 'Coś poszło nie tak.'))
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick, ...deps]);
+
+  return { data, loading, error, reload };
+}
+
+export const useReports = () => useLive<Report[]>(() => api.listReports(), [], []);
+export const useReport = (id: string) => useLive<Report | null>(() => api.getReport(id), null, [id]);
+export const useSightings = (id: string) => useLive<Sighting[]>(() => api.listSightings(id), [], [id]);
+
+export function useUserId(): string | null {
+  const [uid, setUid] = useState<string | null>(null);
+  useEffect(() => {
+    // '' = could not sign in (offline): treat as "no own reports" instead of loading forever.
+    api.userId().then(setUid).catch(() => setUid(''));
+  }, []);
+  return uid;
+}
+
+/** Default map centre when location is unknown: Warsaw. */
+export const DEFAULT_CENTER: LatLng = { lat: 52.2297, lng: 21.0122 };
+
+type GeoState = { position: LatLng | null; status: 'idle' | 'asking' | 'ok' | 'denied' | 'unavailable' };
+
+/** Current device position. Call `request()` from a user gesture (iOS asks for permission then). */
+export function useGeolocation(auto = false) {
+  const [state, setState] = useState<GeoState>({ position: null, status: 'idle' });
+  const request = useCallback((): Promise<LatLng | null> => {
+    if (!('geolocation' in navigator)) {
+      setState({ position: null, status: 'unavailable' });
+      return Promise.resolve(null);
+    }
+    setState((s) => ({ ...s, status: 'asking' }));
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          const position = { lat: p.coords.latitude, lng: p.coords.longitude };
+          setState({ position, status: 'ok' });
+          resolve(position);
+        },
+        (err) => {
+          setState({ position: null, status: err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable' });
+          resolve(null);
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+      );
+    });
+  }, []);
+  useEffect(() => {
+    if (auto) request();
+  }, [auto, request]);
+  return { ...state, request };
+}
