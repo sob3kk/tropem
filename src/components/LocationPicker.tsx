@@ -47,7 +47,7 @@ export function LocationPicker({
 
   return (
     <div className="stack gap-8">
-      <div style={{ position: 'relative', height, borderRadius: 'var(--r-lg)', overflow: 'hidden' }}>
+      <div style={{ position: 'relative', isolation: 'isolate', height, borderRadius: 'var(--r-lg)', overflow: 'hidden' }}>
         <MapView center={center} zoom={16} recenterKey={recenter} onMove={setCenter} />
         <svg className="picker-pin" width="34" height="44" viewBox="0 0 24 30" aria-hidden="true">
           <path d="M12 29s10-10 10-17A10 10 0 0 0 2 12c0 7 10 17 10 17z" fill="#b4440b" />
