@@ -6,6 +6,8 @@ Sąsiedzka sieć do szukania zaginionych zwierząt. Strona działa w przeglądar
 - zgłoszenie zaginięcia ze zdjęciami, miejscem, czasem i nagrodą,
 - zgłaszanie widzeń — na karcie zwierzaka powstaje ślad na mapie,
 - opcjonalna nagroda od właściciela (strona nie pośredniczy w płatnościach),
+- „Mam go!” — ktoś, kto ma zwierzę przy sobie, wysyła świeże zdjęcie; właściciel porównuje je i otwiera prywatny czat (tekst i zdjęcia) albo odpowiada „To nie mój zwierzak”,
+- „Zgłoś / zablokuj” w rozmowie i powiadomienia pod dzwonkiem (bez e-maili),
 - przeglądanie bez konta, dodawanie po zalogowaniu przez Google lub Facebooka,
 - dane na żywo dla wszystkich użytkowników (Supabase) albo tryb demo w jednej przeglądarce.
 

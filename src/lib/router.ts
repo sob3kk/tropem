@@ -1,9 +1,12 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /** Hash routes (work on GitHub Pages without server rewrites):
  *  #/            map
  *  #/r/:id       report detail
  *  #/r/:id/seen  report a sighting
+ *  #/r/:id/mam   "Mam go!" — I have this animal
+ *  #/czat/:id    chat about one "Mam go!" claim
+ *  #/powiadomienia  notifications (bell)
  *  #/new         new report
  *  #/me          my reports & settings
  *  #/prywatnosc  terms and privacy policy
@@ -12,13 +15,22 @@ export type Route =
   | { name: 'map' }
   | { name: 'report'; id: string }
   | { name: 'sighting'; id: string }
+  | { name: 'claim'; id: string }
+  | { name: 'chat'; id: string }
+  | { name: 'inbox' }
   | { name: 'new' }
   | { name: 'me' }
   | { name: 'privacy' };
 
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  if (parts[0] === 'r' && parts[1]) return parts[2] === 'seen' ? { name: 'sighting', id: parts[1] } : { name: 'report', id: parts[1] };
+  if (parts[0] === 'r' && parts[1]) {
+    if (parts[2] === 'seen') return { name: 'sighting', id: parts[1] };
+    if (parts[2] === 'mam') return { name: 'claim', id: parts[1] };
+    return { name: 'report', id: parts[1] };
+  }
+  if (parts[0] === 'czat' && parts[1]) return { name: 'chat', id: parts[1] };
+  if (parts[0] === 'powiadomienia') return { name: 'inbox' };
   if (parts[0] === 'new') return { name: 'new' };
   if (parts[0] === 'me') return { name: 'me' };
   if (parts[0] === 'prywatnosc') return { name: 'privacy' };
@@ -29,6 +41,9 @@ export function href(route: Route): string {
   switch (route.name) {
     case 'report': return `#/r/${route.id}`;
     case 'sighting': return `#/r/${route.id}/seen`;
+    case 'claim': return `#/r/${route.id}/mam`;
+    case 'chat': return `#/czat/${route.id}`;
+    case 'inbox': return '#/powiadomienia';
     case 'new': return '#/new';
     case 'me': return '#/me';
     case 'privacy': return '#/prywatnosc';

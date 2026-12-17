@@ -1,5 +1,5 @@
 import { Component, useEffect, type ReactNode } from 'react';
-import { Map as MapIcon, PawPrint, Plus, User } from 'lucide-react';
+import { Bell, Map as MapIcon, PawPrint, Plus, User } from 'lucide-react';
 import { useRoute, type Route } from './lib/router';
 import { onAuthError } from './lib/authReturn';
 import { ToastProvider, useToast } from './components/ui';
@@ -10,6 +10,10 @@ import { ReportScreen } from './screens/ReportScreen';
 import { SightingScreen } from './screens/SightingScreen';
 import { NewReportScreen } from './screens/NewReportScreen';
 import { MeScreen } from './screens/MeScreen';
+import { ClaimScreen } from './screens/ClaimScreen';
+import { ChatScreen } from './screens/ChatScreen';
+import { InboxScreen } from './screens/InboxScreen';
+import { useNotifications } from './lib/hooks';
 
 /** Keeps one broken screen from blanking the whole app. */
 class ScreenBoundary extends Component<{ children: ReactNode; routeKey: string }, { failed: boolean }> {
@@ -42,6 +46,19 @@ function Screen({ route }: { route: Route }) {
           <SightingScreen id={route.id} />
         </RequireLogin>
       );
+    case 'claim':
+      return (
+        <RequireLogin key={route.id} screenTitle="Mam go!" title="Zaloguj się, żeby napisać do właściciela" reason="Właściciel zobaczy Twoje zdjęcie i, jeśli to jego zwierzak, napisze do Ciebie na czacie. Twój e-mail i numer telefonu nie są pokazywane.">
+          <ClaimScreen id={route.id} />
+        </RequireLogin>
+      );
+    case 'chat':
+      return (
+        <RequireLogin key={route.id} screenTitle="Czat" title="Zaloguj się, żeby zobaczyć rozmowę" reason="Rozmowy widzą tylko ich uczestnicy.">
+          <ChatScreen id={route.id} />
+        </RequireLogin>
+      );
+    case 'inbox': return <InboxScreen />;
     case 'new':
       return (
         <RequireLogin screenTitle="Zgłoś zaginięcie" title="Zaloguj się, żeby dodać ogłoszenie" reason="Konto pozwala zarządzać ogłoszeniem: oznaczyć zwierzaka jako odnalezionego i odpowiadać osobom, które go widziały.">
@@ -57,8 +74,21 @@ function Screen({ route }: { route: Route }) {
 const TABS = [
   { name: 'map', href: '#/', label: 'Mapa' },
   { name: 'new', href: '#/new', label: 'Zgłoś' },
+  { name: 'inbox', href: '#/powiadomienia', label: 'Powiadomienia' },
   { name: 'me', href: '#/me', label: 'Moje' }
 ] as const;
+
+/** Bell icon with the number of unread notifications. */
+function BellIcon() {
+  const { data } = useNotifications();
+  const unread = data.filter((n) => !n.readAt).length;
+  return (
+    <span className="tab-icon">
+      <Bell size={24} aria-hidden="true" />
+      {unread > 0 && <span className="tab-badge" aria-label={`${unread} nowych`}>{unread > 9 ? '9+' : unread}</span>}
+    </span>
+  );
+}
 
 /** Shows a toast when coming back from a failed or cancelled Google/Facebook sign-in. */
 function AuthErrorToast() {
@@ -70,7 +100,7 @@ function AuthErrorToast() {
 export default function App() {
   // useRoute must be called only here: it tracks in-app history depth for Back buttons.
   const route = useRoute();
-  const showTabs = route.name === 'map' || route.name === 'me';
+  const showTabs = route.name === 'map' || route.name === 'me' || route.name === 'inbox';
   const content = <Screen route={route} />;
 
   return (
@@ -96,6 +126,7 @@ export default function App() {
                     <Plus size={22} strokeWidth={2.6} aria-hidden="true" />
                   </span>
                 )}
+                {t.name === 'inbox' && <BellIcon />}
                 {t.name === 'me' && <User size={24} aria-hidden="true" />}
                 {t.label}
               </a>

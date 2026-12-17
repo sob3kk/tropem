@@ -1,5 +1,8 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
-import { NotSignedInError, type Api, type AuthApi, type Account, type Provider, type NewReportInput, NewSightingInput, Report, ReportStatus, Sighting } from './types';
+import {
+  NotSignedInError, type Account, type Api, type AppNotification, type AuthApi, type Claim, type Message, type NewClaimInput,
+  type NewReportInput, type NewSightingInput, type Provider, type Report, type ReportStatus, type Sighting
+} from './types';
 import { shrinkImage } from './image';
 import { finishRedirect, rememberReturn } from './authReturn';
 
@@ -27,6 +30,35 @@ function toSighting(r: Row): Sighting {
     location: { lat: r.lat, lng: r.lng }, placeLabel: r.place_label ?? '', certainty: r.certainty,
     note: r.note ?? '', photoUrl: r.photo_url ?? null
   };
+}
+
+function toClaim(r: Row): Claim {
+  return {
+    id: r.id, reportId: r.report_id, finderId: r.finder_id, ownerId: r.owner_id, createdAt: r.created_at, photoUrl: r.photo_url,
+    note: r.note ?? '', status: r.status, finderName: r.finder_name || 'Znalazca', ownerName: r.owner_name || 'Właściciel',
+    reportName: r.report_name, reportStatus: r.report_status, reportPhoto: r.report_photo ?? null, species: r.species,
+    lastMessageAt: r.last_message_at ?? null
+  };
+}
+
+function toMessage(r: Row): Message {
+  return { id: r.id, claimId: r.claim_id, senderId: r.sender_id, createdAt: r.created_at, body: r.body ?? '', photoUrl: r.photo_url ?? null };
+}
+
+function toNotification(r: Row): AppNotification {
+  return {
+    id: r.id, kind: r.kind, createdAt: r.created_at, readAt: r.read_at ?? null, reportId: r.report_id ?? null,
+    claimId: r.claim_id ?? null, reportName: r.report_name ?? '', actorName: r.actor_name ?? ''
+  };
+}
+
+/** Database errors in words a person understands. */
+function friendly(message: string): string {
+  if (/claims_one_open|duplicate key/.test(message)) return 'Już wysłałeś(-aś) „Mam go!” dla tego zwierzaka.';
+  if (/row-level security/.test(message)) return 'Nie możesz tego zrobić — rozmowa lub ogłoszenie mogły zostać zamknięte.';
+  if (/already answered/.test(message)) return 'Na to zgłoszenie już odpowiedziano.';
+  if (/report closed/.test(message)) return 'To ogłoszenie jest już zamknięte.';
+  return message;
 }
 
 export function createSupabaseApi(url: string, anonKey: string): Api {
@@ -122,7 +154,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     async deleteAccount() {
       const uid = await userId();
       // Photos first: the database function cannot reach Storage files.
-      for (const folder of ['reports', 'sightings']) {
+      for (const folder of ['reports', 'sightings', 'claims', 'chat']) {
         const { data: files } = await sb.storage.from('photos').list(`${uid}/${folder}`, { limit: 1000 });
         if (files?.length) await sb.storage.from('photos').remove(files.map((f) => `${uid}/${folder}/${f.name}`));
       }
@@ -138,7 +170,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
   };
 
   function check<T>(res: { data: T; error: { message: string } | null }): T {
-    if (res.error) throw new Error(res.error.message);
+    if (res.error) throw new Error(friendly(res.error.message));
     return res.data;
   }
 
@@ -189,6 +221,68 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       await userId();
       check(await sb.from('reports').update({ status }).eq('id', reportId));
     },
+    async createClaim(input: NewClaimInput) {
+      const uid = await userId();
+      const photoUrl = await upload(input.photo, 'claims');
+      const row = check(
+        await sb.from('claims').insert({ report_id: input.reportId, finder_id: uid, photo_url: photoUrl, note: input.note }).select('id').single()
+      ) as Row;
+      const created = await this.getClaim(row.id);
+      if (!created) throw new Error('Zgłoszenie wysłane, ale nie udało się go odczytać.');
+      return created;
+    },
+    async listClaims() {
+      try {
+        await userId();
+      } catch {
+        return [];
+      }
+      const rows = check(await sb.from('claims_view').select('*').order('created_at', { ascending: false }).limit(200));
+      return (rows as Row[]).map(toClaim).sort((a, b) => (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt));
+    },
+    async getClaim(id) {
+      await userId();
+      const row = check(await sb.from('claims_view').select('*').eq('id', id).maybeSingle());
+      return row ? toClaim(row as Row) : null;
+    },
+    async acceptClaim(id, firstMessage) {
+      await userId();
+      check(await sb.rpc('accept_claim', { p_claim: id, p_message: firstMessage.trim() }));
+    },
+    async rejectClaim(id) {
+      await userId();
+      check(await sb.rpc('reject_claim', { p_claim: id }));
+    },
+    async listMessages(claimId) {
+      await userId();
+      const rows = check(await sb.from('messages').select('*').eq('claim_id', claimId).order('created_at', { ascending: true }).limit(500));
+      return (rows as Row[]).map(toMessage);
+    },
+    async sendMessage(claimId, body, photo) {
+      const uid = await userId();
+      if (!body.trim() && !photo) return;
+      const photoUrl = photo ? await upload(photo, 'chat') : null;
+      check(await sb.from('messages').insert({ claim_id: claimId, sender_id: uid, body: body.trim(), photo_url: photoUrl }));
+    },
+    async reportClaim(id, reason, block) {
+      await userId();
+      check(await sb.rpc('report_claim', { p_claim: id, p_reason: reason, p_block: block }));
+    },
+    async listNotifications() {
+      try {
+        await userId();
+      } catch {
+        return [];
+      }
+      const rows = check(await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50));
+      return (rows as Row[]).map(toNotification);
+    },
+    async markNotificationsRead(ids) {
+      const uid = await userId();
+      let q = sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', uid).is('read_at', null);
+      if (ids) q = q.in('id', ids);
+      check(await q);
+    },
     subscribe(onChange) {
       // One realtime channel shared by every screen; Supabase refuses a second channel of the same name.
       listeners.add(onChange);
@@ -198,6 +292,9 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
           .channel('tropem-changes')
           .on('postgres_changes', { event: '*', schema: 'public', table: 'reports' }, fire)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'sightings' }, fire)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'claims' }, fire)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, fire)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, fire)
           .subscribe();
       }
       return () => {

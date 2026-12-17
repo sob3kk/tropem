@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { CalendarCheck, ChevronRight, Eye, FileText, LogOut, PawPrint, Plus, ShieldAlert, Trash2, Users } from 'lucide-react';
+import { CalendarCheck, ChevronRight, MessageCircle, Eye, FileText, LogOut, PawPrint, Plus, ShieldAlert, Trash2, Users } from 'lucide-react';
 import { api } from '../lib/api';
-import { useAccount, useReports, useUserId } from '../lib/hooks';
+import { useAccount, useClaims, useReports, useUserId } from '../lib/hooks';
 import { money, timeAgo } from '../lib/format';
-import type { Account, Report, ReportStatus } from '../lib/types';
+import type { Account, Claim, Report, ReportStatus } from '../lib/types';
 import { PetAvatar, Skeleton, useToast } from '../components/ui';
 import { LoginPanel } from '../components/LoginPanel';
 import './MeScreen.css';
@@ -49,6 +49,49 @@ function ReportRow({ report }: { report: Report }) {
         <ChevronRight size={20} className="me-row-chevron" aria-hidden="true" />
       </a>
     </li>
+  );
+}
+
+const CLAIM_STATUS: Record<Claim['status'], { label: string; cls: string }> = {
+  pending: { label: 'Czeka na odpowiedź', cls: 'badge-reward' },
+  accepted: { label: 'Rozmowa', cls: 'badge-ok' },
+  rejected: { label: 'To nie ten zwierzak', cls: 'badge-neutral' },
+  blocked: { label: 'Zamknięta', cls: 'badge-neutral' }
+};
+
+/** "Mam go!" conversations: ones the user started and ones about the user's animals. */
+function ChatsSection({ claims, uid }: { claims: Claim[]; uid: string }) {
+  if (!claims.length) return null;
+  return (
+    <section className="me-section" aria-labelledby="me-chats">
+      <h2 id="me-chats" className="section-title">Rozmowy „Mam go!”</h2>
+      <ul className="me-list">
+        {claims.map((c) => {
+          const owner = c.ownerId === uid;
+          const st = owner && c.status === 'pending' ? { label: 'Nowe — odpowiedz', cls: 'badge-reward' } : CLAIM_STATUS[c.status];
+          return (
+            <li key={c.id}>
+              <a className="list-row" href={owner && c.status === 'pending' ? `#/r/${c.reportId}` : `#/czat/${c.id}`}>
+                <div className="avatar" style={{ width: 56, height: 56 }}>
+                  <img src={c.photoUrl} alt="" loading="lazy" />
+                </div>
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <div className="strong ellipsis" style={{ fontSize: 17 }}>{owner ? c.finderName : c.ownerName} · {c.reportName}</div>
+                  <div className="me-row-meta">
+                    <span className={`badge ${st.cls}`}>{st.label}</span>
+                  </div>
+                  <div className="row gap-4 xsmall muted" style={{ marginTop: 6 }}>
+                    <MessageCircle size={14} aria-hidden="true" />
+                    <span className="ellipsis">{owner ? 'Twoje ogłoszenie' : 'Twoje „Mam go!”'} · {timeAgo(c.lastMessageAt ?? c.createdAt)}</span>
+                  </div>
+                </div>
+                <ChevronRight size={20} className="me-row-chevron" aria-hidden="true" />
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -117,6 +160,7 @@ export function MeScreen() {
   const account = useAccount();
   const uid = useUserId();
   const { data: reports, loading, error } = useReports();
+  const claims = useClaims();
 
   if (account === null) {
     return (
@@ -190,6 +234,8 @@ export function MeScreen() {
             </ul>
           )}
         </section>
+
+        {uid && <ChatsSection claims={claims.data} uid={uid} />}
 
         {/* Account --------------------------------------------------------- */}
         {account && <AccountSection account={account} />}

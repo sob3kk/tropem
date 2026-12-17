@@ -1,0 +1,20 @@
+/* Notifications list (bell) */
+.inbox-list { list-style: none; margin: 0; padding: 4px 0; overflow: hidden; }
+.inbox-list li + li { border-top: 0.5px solid var(--line); }
+.inbox-row { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; color: var(--ink); text-decoration: none; position: relative; }
+.inbox-row:hover { background: var(--surface-2); }
+.inbox-row.is-new { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+.inbox-icon { width: 40px; height: 40px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--ink-2); }
+.inbox-icon.kind-claim { background: var(--accent); color: #fff; }
+.inbox-icon.kind-claim_accepted, .inbox-icon.kind-message { background: var(--accent-soft); color: var(--accent-ink); }
+.inbox-icon.kind-sighting { background: var(--ok-soft); color: var(--ok); }
+.inbox-time { flex: none; white-space: nowrap; margin-top: 2px; }
+.inbox-dot { position: absolute; left: 6px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--accent); }
+
+/* Unread count on the bell tab */
+.tab-icon { position: relative; display: inline-flex; }
+.tab-badge {
+  position: absolute; top: -5px; right: -9px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  box-shadow: 0 0 0 2px var(--bg);
+}

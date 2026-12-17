@@ -1,0 +1,19 @@
+/* "Mam go!" form */
+.cl-shoot { min-height: 132px; flex-direction: column; gap: 8px; border: 1.5px dashed var(--line-strong); box-shadow: none; }
+.cl-shoot[aria-invalid='true'] { border-color: var(--danger); }
+.cl-photo { position: relative; border-radius: var(--r-lg); overflow: hidden; background: var(--surface-2); }
+.cl-photo img { display: block; width: 100%; max-height: 360px; object-fit: cover; }
+.cl-photo .btn { position: absolute; right: 10px; bottom: 10px; }
+.cl-safety { font-size: 14px; }
+
+/* Owner's list of "Mam go!" claims on the report page */
+.oc-list { display: flex; flex-direction: column; gap: 12px; }
+.oc-card { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.oc-card.is-new { box-shadow: var(--shadow), inset 0 0 0 2px var(--accent); }
+.oc-top { display: flex; gap: 12px; align-items: flex-start; }
+.oc-photo { width: 96px; height: 96px; flex: none; border-radius: var(--r-md); object-fit: cover; border: 0; padding: 0; background: var(--surface-2); cursor: zoom-in; overflow: hidden; }
+.oc-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.oc-note { font-size: 14.5px; color: var(--ink-2); line-height: 1.45; }
+.oc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.oc-actions .btn { flex: 1 1 auto; }
+.oc-link { background: none; border: 0; padding: 4px 0; color: var(--muted); font-size: 13.5px; text-decoration: underline; cursor: pointer; align-self: flex-start; }

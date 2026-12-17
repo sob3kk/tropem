@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
-import type { Account, LatLng, Report, Sighting } from './types';
+import type { Account, AppNotification, Claim, LatLng, Message, Report, Sighting } from './types';
 
 interface Loadable<T> {
   data: T;
@@ -37,6 +37,11 @@ function useLive<T>(fetcher: () => Promise<T>, initial: T, deps: unknown[]): Loa
 export const useReports = () => useLive<Report[]>(() => api.listReports(), [], []);
 export const useReport = (id: string) => useLive<Report | null>(() => api.getReport(id), null, [id]);
 export const useSightings = (id: string) => useLive<Sighting[]>(() => api.listSightings(id), [], [id]);
+/** "Mam go!" claims the user made or received (empty when signed out). */
+export const useClaims = () => useLive<Claim[]>(() => api.listClaims(), [], []);
+export const useClaim = (id: string) => useLive<Claim | null>(() => api.getClaim(id), null, [id]);
+export const useMessages = (claimId: string) => useLive<Message[]>(() => api.listMessages(claimId), [], [claimId]);
+export const useNotifications = () => useLive<AppNotification[]>(() => api.listNotifications(), [], []);
 
 export function useUserId(): string | null {
   const [uid, setUid] = useState<string | null>(null);

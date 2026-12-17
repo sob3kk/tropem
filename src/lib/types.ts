@@ -66,6 +66,60 @@ export interface NewSightingInput {
   photo: File | null;
 }
 
+/** "Mam go!": someone says they have the animal. pending → owner writes (accepted) or "To nie mój zwierzak" (rejected). */
+export type ClaimStatus = 'pending' | 'accepted' | 'rejected' | 'blocked';
+
+export interface Claim {
+  id: string;
+  reportId: string;
+  finderId: string;
+  ownerId: string;
+  createdAt: string;
+  /** Fresh photo the finder took of the animal. */
+  photoUrl: string;
+  note: string;
+  status: ClaimStatus;
+  /** First names only; e-mails and phone numbers are never shown. */
+  finderName: string;
+  ownerName: string;
+  reportName: string;
+  reportStatus: ReportStatus;
+  reportPhoto: string | null;
+  species: Species;
+  lastMessageAt: string | null;
+}
+
+export interface Message {
+  id: string;
+  claimId: string;
+  senderId: string;
+  createdAt: string;
+  body: string;
+  photoUrl: string | null;
+}
+
+export type NotificationKind = 'claim' | 'claim_accepted' | 'claim_rejected' | 'message' | 'sighting';
+
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  createdAt: string;
+  readAt: string | null;
+  reportId: string | null;
+  claimId: string | null;
+  reportName: string;
+  actorName: string;
+}
+
+export interface NewClaimInput {
+  reportId: string;
+  photo: File;
+  note: string;
+}
+
+/** A chat can be written in only while the claim is accepted and the animal is still being searched for. */
+export const chatOpen = (c: Pick<Claim, 'status' | 'reportStatus'>) => c.status === 'accepted' && c.reportStatus === 'lost';
+
 export type Provider = 'google' | 'facebook';
 
 export interface Account {
@@ -109,6 +163,25 @@ export interface Api {
   createReport(input: NewReportInput): Promise<Report>;
   createSighting(input: NewSightingInput): Promise<Sighting>;
   setStatus(reportId: string, status: ReportStatus): Promise<void>;
+
+  /* "Mam go!" and chat ---------------------------------------------------- */
+  createClaim(input: NewClaimInput): Promise<Claim>;
+  /** Claims the user made, plus claims on the user's reports. */
+  listClaims(): Promise<Claim[]>;
+  getClaim(id: string): Promise<Claim | null>;
+  /** Owner opens the chat; their first message goes with it. */
+  acceptClaim(id: string, firstMessage: string): Promise<void>;
+  /** Owner: "To nie mój zwierzak". */
+  rejectClaim(id: string): Promise<void>;
+  listMessages(claimId: string): Promise<Message[]>;
+  sendMessage(claimId: string, body: string, photo: File | null): Promise<void>;
+  /** "Zgłoś / zablokuj": reports the other person; with block, closes the chat and stops new claims from them. */
+  reportClaim(id: string, reason: string, block: boolean): Promise<void>;
+
+  /* Notifications (bell) -------------------------------------------------- */
+  listNotifications(): Promise<AppNotification[]>;
+  markNotificationsRead(ids?: string[]): Promise<void>;
+
   /** Called whenever reports or sightings change (realtime in supabase mode). Returns unsubscribe. */
   subscribe(onChange: () => void): () => void;
 }

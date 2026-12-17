@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, CircleCheck, Clock, Eye, HandCoins, MapPin, RotateCw, Share, ShieldAlert, X } from 'lucide-react';
+import { ChevronLeft, CircleCheck, Clock, Eye, Hand, HandCoins, Loader2, MapPin, MessageCircle, RotateCw, Share, ShieldAlert, X } from 'lucide-react';
 import { MapView, type MapMarker } from '../components/MapView';
 import { EmptyState, Skeleton, SpeciesIcon, TopBar, useToast } from '../components/ui';
 import { api } from '../lib/api';
-import { useReport, useSightings, useUserId } from '../lib/hooks';
+import { useClaims, useReport, useSightings, useUserId } from '../lib/hooks';
+import { ReportAbuse } from '../components/ReportAbuse';
 import { dateTime, money, timeAgo } from '../lib/format';
 import { back, navigate } from '../lib/router';
-import { CERTAINTY_LABEL, SPECIES_LABEL, type LatLng, type Report, type ReportStatus, type Sighting } from '../lib/types';
+import { CERTAINTY_LABEL, SPECIES_LABEL, type Claim, type LatLng, type Report, type ReportStatus, type Sighting } from '../lib/types';
 import './report.css';
+import './ClaimScreen.css';
 
 const DAY_MS = 86400000;
 
@@ -54,6 +56,7 @@ export function ReportScreen({ id }: { id: string }) {
   const sightings = useSightings(id);
   const uid = useUserId();
   const toast = useToast();
+  const claims = useClaims();
 
   const [scrolled, setScrolled] = useState(false);
   const [viewer, setViewer] = useState<string | null>(null);
@@ -100,6 +103,7 @@ export function ReportScreen({ id }: { id: string }) {
   const r = report;
   const isOwner = uid !== null && uid === r.ownerId;
   const status = STATUS[r.status];
+  const myClaim = claims.data.find((c) => c.reportId === r.id && c.finderId === uid && (c.status === 'pending' || c.status === 'accepted'));
 
   async function markFound() {
     if (!window.confirm(`Oznaczyć ${r.name} jako odnalezione? Zgłoszenie zniknie z listy zaginionych.`)) return;
@@ -189,6 +193,8 @@ export function ReportScreen({ id }: { id: string }) {
           </div>
         )}
 
+        {isOwner && <OwnerClaims claims={claims.data.filter((c) => c.reportId === r.id)} onPhoto={setViewer} />}
+
         <Trail report={r} sightings={sightings.data} loading={sightings.loading} error={sightings.error} onRetry={sightings.reload} onPhoto={setViewer} />
       </div>
 
@@ -206,10 +212,23 @@ export function ReportScreen({ id }: { id: string }) {
               </button>
             </div>
           ) : (
-            <button type="button" className="btn btn-primary btn-block" onClick={() => navigate({ name: 'sighting', id: r.id })}>
-              <Eye size={20} aria-hidden="true" />
-              Widziałem to zwierzę
-            </button>
+            <div className="row gap-8">
+              <button type="button" className="btn btn-secondary grow" onClick={() => navigate({ name: 'sighting', id: r.id })}>
+                <Eye size={20} aria-hidden="true" />
+                Widziałem
+              </button>
+              {myClaim ? (
+                <a className="btn btn-primary grow" href={`#/czat/${myClaim.id}`}>
+                  <MessageCircle size={20} aria-hidden="true" />
+                  {myClaim.status === 'accepted' ? 'Czat' : 'Wysłano „Mam go!”'}
+                </a>
+              ) : (
+                <button type="button" className="btn btn-primary grow" onClick={() => navigate({ name: 'claim', id: r.id })}>
+                  <Hand size={20} aria-hidden="true" />
+                  Mam go!
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -274,6 +293,118 @@ function RewardCard({ report }: { report: Report }) {
         Nagrodę oferuje właściciel i przekazuje ją sam, gdy zwierzę wróci do domu. Tropem nie pośredniczy w płatnościach. Nigdy nie płać nikomu z góry.
       </p>
     </section>
+  );
+}
+
+/* "Mam go!" claims, as the owner sees them ------------------------------------------ */
+const CLAIM_ORDER: Record<Claim['status'], number> = { pending: 0, accepted: 1, rejected: 2, blocked: 3 };
+
+function OwnerClaims({ claims, onPhoto }: { claims: Claim[]; onPhoto: (src: string) => void }) {
+  if (!claims.length) return null;
+  const sorted = [...claims].sort((a, b) => CLAIM_ORDER[a.status] - CLAIM_ORDER[b.status] || b.createdAt.localeCompare(a.createdAt));
+  return (
+    <section className="section" aria-labelledby="oc-title">
+      <h2 id="oc-title" className="section-title">Zgłoszenia „Mam go!”</h2>
+      <p className="small muted" style={{ marginTop: -4 }}>
+        Porównaj zdjęcie ze swoim zwierzakiem. Jeśli to on, napisz do tej osoby — dopiero wtedy będzie mogła Ci odpisać.
+      </p>
+      <div className="oc-list">
+        {sorted.map((c) => (
+          <OwnerClaimCard key={c.id} claim={c} onPhoto={onPhoto} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function OwnerClaimCard({ claim: c, onPhoto }: { claim: Claim; onPhoto: (src: string) => void }) {
+  const toast = useToast();
+  const [writing, setWriting] = useState(false);
+  const [text, setText] = useState('Dzień dobry! To chyba mój zwierzak. Gdzie mogę po niego przyjechać?');
+  const [busy, setBusy] = useState(false);
+  const [reporting, setReporting] = useState(false);
+
+  async function accept() {
+    if (!text.trim()) return;
+    setBusy(true);
+    try {
+      await api.acceptClaim(c.id, text);
+      navigate({ name: 'chat', id: c.id });
+    } catch (e) {
+      toast((e as Error).message || 'Nie udało się wysłać wiadomości.');
+      setBusy(false);
+    }
+  }
+
+  async function reject() {
+    if (!window.confirm('Na pewno to nie Twój zwierzak? Ta osoba dostanie powiadomienie i podziękowanie.')) return;
+    setBusy(true);
+    try {
+      await api.rejectClaim(c.id);
+      toast('Dziękujemy — odpowiedź wysłana.');
+    } catch (e) {
+      toast((e as Error).message || 'Nie udało się wysłać odpowiedzi.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const statusBadge =
+    c.status === 'accepted' ? <span className="badge badge-ok">Rozmowa otwarta</span>
+    : c.status === 'rejected' ? <span className="badge badge-neutral">To nie mój</span>
+    : c.status === 'blocked' ? <span className="badge badge-neutral">Zablokowane</span>
+    : <span className="badge badge-reward">Nowe</span>;
+
+  return (
+    <article className={'card oc-card' + (c.status === 'pending' ? ' is-new' : '')}>
+      <div className="oc-top">
+        <button type="button" className="oc-photo" onClick={() => onPhoto(c.photoUrl)} aria-label={`Powiększ zdjęcie od ${c.finderName}`}>
+          <img src={c.photoUrl} alt="" />
+        </button>
+        <div className="grow stack gap-4" style={{ minWidth: 0 }}>
+          <div className="row gap-8">
+            <span className="strong grow ellipsis">{c.finderName}</span>
+            {statusBadge}
+          </div>
+          <span className="xsmall muted">{timeAgo(c.createdAt)}</span>
+          {c.note && <p className="oc-note">{c.note}</p>}
+        </div>
+      </div>
+
+      {c.status === 'pending' && !writing && (
+        <div className="oc-actions">
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setWriting(true)} disabled={busy}>
+            <MessageCircle size={18} aria-hidden="true" />
+            Napisz do tej osoby
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={reject} disabled={busy}>
+            To nie mój zwierzak
+          </button>
+        </div>
+      )}
+      {c.status === 'pending' && writing && (
+        <div className="stack gap-8">
+          <textarea className="textarea" rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} aria-label={`Wiadomość do ${c.finderName}`} autoFocus />
+          <div className="oc-actions">
+            <button type="button" className="btn btn-primary btn-sm" onClick={accept} disabled={busy || !text.trim()}>
+              {busy ? <Loader2 size={18} className="spin" aria-hidden="true" /> : <MessageCircle size={18} aria-hidden="true" />}
+              Wyślij i otwórz czat
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setWriting(false)} disabled={busy}>Anuluj</button>
+          </div>
+        </div>
+      )}
+      {c.status === 'accepted' && (
+        <a className="btn btn-secondary btn-sm" href={`#/czat/${c.id}`}>
+          <MessageCircle size={18} aria-hidden="true" />
+          Otwórz czat
+        </a>
+      )}
+      {(c.status === 'pending' || c.status === 'accepted') && (
+        <button type="button" className="oc-link" onClick={() => setReporting(true)}>Zgłoś nadużycie</button>
+      )}
+      {reporting && <ReportAbuse claimId={c.id} who={c.finderName} onClose={() => setReporting(false)} />}
+    </article>
   );
 }
 
@@ -400,7 +531,7 @@ function Trail({
 }
 
 /* Full-size photo ------------------------------------------------------------- */
-function PhotoViewer({ src, onClose }: { src: string; onClose: () => void }) {
+export function PhotoViewer({ src, onClose, label = 'Zdjęcie z widzenia' }: { src: string; onClose: () => void; label?: string }) {
   const closeBtn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeBtn.current?.focus();
@@ -409,11 +540,11 @@ function PhotoViewer({ src, onClose }: { src: string; onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="rs-viewer" role="dialog" aria-modal="true" aria-label="Zdjęcie z widzenia" onClick={onClose}>
+    <div className="rs-viewer" role="dialog" aria-modal="true" aria-label={label} onClick={onClose}>
       <button ref={closeBtn} type="button" className="icon-btn rs-viewer-close" aria-label="Zamknij zdjęcie" onClick={onClose}>
         <X size={22} aria-hidden="true" />
       </button>
-      <img src={src} alt="Zdjęcie z widzenia" onClick={(e) => e.stopPropagation()} />
+      <img src={src} alt={label} onClick={(e) => e.stopPropagation()} />
     </div>
   );
 }
