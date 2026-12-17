@@ -1,6 +1,8 @@
-import { Component, type ReactNode } from 'react';
+import { Component, useState, type ReactNode } from 'react';
 import { Map as MapIcon, Plus, User } from 'lucide-react';
-import { useRoute, type Route } from './lib/router';
+import { back, useRoute, type Route } from './lib/router';
+import { loadPrefs, savePrefs, useAccount } from './lib/hooks';
+import { WelcomeScreen } from './screens/WelcomeScreen';
 import { ToastProvider } from './components/ui';
 import { MapScreen } from './screens/MapScreen';
 import { ReportScreen } from './screens/ReportScreen';
@@ -49,14 +51,34 @@ const TABS = [
 export default function App() {
   // useRoute must be called only here: it tracks in-app history depth for Back buttons.
   const route = useRoute();
-  const showTabs = route.name === 'map' || route.name === 'me';
+  const account = useAccount();
+  const [onboarded, setOnboarded] = useState(() => loadPrefs().onboarded);
+  // A shared link to a lost pet opens straight away: every minute counts, so no welcome screen first.
+  const deepLink = route.name === 'report' || route.name === 'sighting';
+  const welcome = !deepLink && route.name !== 'login' && (!onboarded || account === null);
+  const showTabs = !welcome && (route.name === 'map' || route.name === 'me');
+
+  let content: ReactNode;
+  if (welcome) {
+    content = (
+      <WelcomeScreen
+        onDone={() => {
+          setOnboarded(true);
+          savePrefs({ onboarded: true });
+        }}
+      />
+    );
+  } else if (route.name === 'login') {
+    content = <WelcomeScreen startAt="email" onDone={() => back({ name: 'me' })} />;
+  } else {
+    content = <Screen route={route} />;
+  }
+
   return (
     <ToastProvider>
       <div className="app">
         <main className="app-main">
-          <ScreenBoundary routeKey={location.hash}>
-            <Screen route={route} />
-          </ScreenBoundary>
+          <ScreenBoundary routeKey={location.hash + (welcome ? ':welcome' : '')}>{content}</ScreenBoundary>
         </main>
         {showTabs && (
           <nav className="tabbar" aria-label="Główne">

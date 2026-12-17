@@ -6,19 +6,22 @@
  *  #/r/:id/seen  report a sighting
  *  #/new         new report
  *  #/me          my reports & settings
+ *  #/login       sign in with a one-time code
  */
 export type Route =
   | { name: 'map' }
   | { name: 'report'; id: string }
   | { name: 'sighting'; id: string }
   | { name: 'new' }
-  | { name: 'me' };
+  | { name: 'me' }
+  | { name: 'login' };
 
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'r' && parts[1]) return parts[2] === 'seen' ? { name: 'sighting', id: parts[1] } : { name: 'report', id: parts[1] };
   if (parts[0] === 'new') return { name: 'new' };
   if (parts[0] === 'me') return { name: 'me' };
+  if (parts[0] === 'login') return { name: 'login' };
   return { name: 'map' };
 }
 
@@ -28,6 +31,7 @@ export function href(route: Route): string {
     case 'sighting': return `#/r/${route.id}/seen`;
     case 'new': return '#/new';
     case 'me': return '#/me';
+    case 'login': return '#/login';
     default: return '#/';
   }
 }

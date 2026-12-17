@@ -28,6 +28,15 @@ Bez konfiguracji aplikacja działa w **trybie demo** (dane w przeglądarce, przy
 
 Klucz *anon* jest publiczny z założenia — dostęp do danych chronią reguły Row Level Security ze `schema.sql`.
 
+### Logowanie kodem z e-maila
+
+Ekran powitalny pozwala wejść bez konta albo zalogować się jednorazowym kodem. Konto bez logowania, któremu ktoś doda e-mail, zachowuje swoje ogłoszenia.
+
+1. **Authentication → Emails → Templates** — w szablonach *Confirm signup*, *Magic Link* i *Change Email Address* wstaw kod, np. `<p>Twój kod do Tropem: <strong>{{ .Token }}</strong></p>`. Bez tego e-mail zawiera tylko link, a aplikacja czeka na kod.
+2. **Authentication → URL Configuration** — *Site URL* ustaw na adres aplikacji (np. `https://sob3kk.github.io/tropem/`).
+3. **Authentication → Emails → SMTP Settings** — wbudowana poczta Supabase wysyła tylko do członków zespołu projektu i kilka wiadomości na godzinę. Dla prawdziwych użytkowników podłącz własny serwer SMTP (np. Resend, Brevo).
+4. Logowanie numerem telefonu pojawi się samo, gdy w **Sign In / Providers → Phone** włączysz dostawcę SMS (np. Twilio).
+
 ## Wdrożenie
 
 Każdy push na `main` buduje aplikację i publikuje ją na GitHub Pages (`.github/workflows/deploy.yml`). W ustawieniach repozytorium **Pages → Source** musi być ustawione na **GitHub Actions**.

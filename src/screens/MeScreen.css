@@ -26,3 +26,4 @@
 .me-about-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; font-size: 15px; }
 .me-about-row + .me-about-row { border-top: 1px solid var(--line); }
 .me-status-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.me-account-icon { width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); display: flex; align-items: center; justify-content: center; }

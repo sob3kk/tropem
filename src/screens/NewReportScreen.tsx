@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { HandCoins, Loader2 } from 'lucide-react';
 import { api } from '../lib/api';
-import { DEFAULT_CENTER } from '../lib/hooks';
+import { DEFAULT_CENTER, loadPrefs } from '../lib/hooks';
 import { navigate } from '../lib/router';
 import { money, toLocalInput } from '../lib/format';
 import { SPECIES_LABEL, type LatLng, type Species } from '../lib/types';
@@ -88,7 +88,7 @@ export function NewReportScreen() {
   const [lastSeen, setLastSeen] = useState(() => toLocalInput(new Date()));
   const [rewardChoice, setRewardChoice] = useState<RewardChoice>('0');
   const [customReward, setCustomReward] = useState('');
-  const [radius, setRadius] = useState(3);
+  const [radius, setRadius] = useState(() => loadPrefs().radiusKm);
 
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);

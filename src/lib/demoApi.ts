@@ -1,4 +1,4 @@
-import type { Api, NewReportInput, NewSightingInput, Pledge, Report, ReportStatus, Sighting } from './types';
+import type { Api, AuthApi, NewReportInput, NewSightingInput, Pledge, Report, ReportStatus, Sighting } from './types';
 import { blobToDataUrl, shrinkImage } from './image';
 
 /**
@@ -99,9 +99,66 @@ async function toDataUrl(file: File) {
   return blobToDataUrl(await shrinkImage(file, 900, 0.75));
 }
 
+/* Demo sign-in: any address works, the code is always DEMO_CODE. The device keeps one user id throughout. */
+const AUTH_KEY = 'tropem-demo-auth';
+const DEMO_CODE = '123456';
+interface DemoAuth {
+  signedIn: boolean;
+  email: string | null;
+  phone: string | null;
+}
+const authListeners = new Set<() => void>();
+
+function loadAuth(): DemoAuth {
+  try {
+    const raw = localStorage.getItem(AUTH_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    /* ignore */
+  }
+  return { signedIn: false, email: null, phone: null };
+}
+
+function saveAuth(a: DemoAuth) {
+  localStorage.setItem(AUTH_KEY, JSON.stringify(a));
+  authListeners.forEach((l) => l());
+  notify();
+}
+
+const demoAuth: AuthApi = {
+  demoCode: DEMO_CODE,
+  async current() {
+    const a = loadAuth();
+    if (!a.signedIn) return null;
+    return { userId: load().me, email: a.email, phone: a.phone, anonymous: !a.email && !a.phone };
+  },
+  async methods() {
+    return { email: true, phone: true };
+  },
+  async sendCode() {
+    await new Promise((r) => setTimeout(r, 400));
+  },
+  async verifyCode(kind, address, code) {
+    await new Promise((r) => setTimeout(r, 300));
+    if (code.trim() !== DEMO_CODE) throw new Error('Nieprawidłowy kod. W trybie demo wpisz ' + DEMO_CODE + '.');
+    const a = loadAuth();
+    saveAuth({ ...a, signedIn: true, [kind]: address });
+  },
+  async signOut() {
+    saveAuth({ signedIn: false, email: null, phone: null });
+  },
+  onChange(cb) {
+    authListeners.add(cb);
+    return () => authListeners.delete(cb);
+  }
+};
+
 export const demoApi: Api = {
   mode: 'demo',
+  auth: demoAuth,
   async userId() {
+    const a = loadAuth();
+    if (!a.signedIn) saveAuth({ ...a, signedIn: true });
     return load().me;
   },
   async listReports() {

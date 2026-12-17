@@ -75,9 +75,36 @@ export interface NewSightingInput {
   photo: File | null;
 }
 
+export type LoginKind = 'email' | 'phone';
+
+export interface Account {
+  userId: string;
+  email: string | null;
+  phone: string | null;
+  /** Signed in without an e-mail or phone number. */
+  anonymous: boolean;
+}
+
+export interface AuthApi {
+  /** The signed-in account, or null when nobody is signed in yet. */
+  current(): Promise<Account | null>;
+  /** Which one-time-code logins the backend can deliver. */
+  methods(): Promise<Record<LoginKind, boolean>>;
+  /** Send a one-time code. An anonymous user keeps their reports: the address is attached to the same account. */
+  sendCode(kind: LoginKind, address: string): Promise<void>;
+  verifyCode(kind: LoginKind, address: string, code: string): Promise<void>;
+  signOut(): Promise<void>;
+  /** Called after sign-in, sign-out or a change of account. Returns unsubscribe. */
+  onChange(cb: () => void): () => void;
+  /** Demo mode only: the code that always works, shown on the code screen. */
+  demoCode?: string;
+}
+
 export interface Api {
   /** 'supabase' when connected to the shared backend, 'demo' when data stays on this device. */
   mode: 'supabase' | 'demo';
+  auth: AuthApi;
+  /** The signed-in user's id; signs in anonymously when nobody is signed in. */
   userId(): Promise<string>;
   listReports(): Promise<Report[]>;
   getReport(id: string): Promise<Report | null>;

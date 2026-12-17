@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
-import type { LatLng, Report, Sighting } from './types';
+import type { Account, LatLng, Report, Sighting } from './types';
 
 interface Loadable<T> {
   data: T;
@@ -41,10 +41,56 @@ export const useSightings = (id: string) => useLive<Sighting[]>(() => api.listSi
 export function useUserId(): string | null {
   const [uid, setUid] = useState<string | null>(null);
   useEffect(() => {
+    let alive = true;
     // '' = could not sign in (offline): treat as "no own reports" instead of loading forever.
-    api.userId().then(setUid).catch(() => setUid(''));
+    api.userId().then((id) => alive && setUid(id)).catch(() => alive && setUid(''));
+    // After sign-in or sign-out only read the account: signing in again here would undo a sign-out.
+    const off = api.auth.onChange(() => {
+      api.auth.current().then((a) => alive && setUid(a?.userId ?? '')).catch(() => alive && setUid(''));
+    });
+    return () => {
+      alive = false;
+      off();
+    };
   }, []);
   return uid;
+}
+
+/** The signed-in account: undefined while loading, null when nobody is signed in. */
+export function useAccount(): Account | null | undefined {
+  const [account, setAccount] = useState<Account | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    const load = () => api.auth.current().then((a) => alive && setAccount(a)).catch(() => alive && setAccount(null));
+    load();
+    const off = api.auth.onChange(load);
+    return () => {
+      alive = false;
+      off();
+    };
+  }, []);
+  return account;
+}
+
+/* Device preferences ------------------------------------------------------ */
+const PREFS_KEY = 'tropem-prefs';
+export interface Prefs {
+  /** Finished the welcome screens. */
+  onboarded: boolean;
+  /** Default alert radius for new reports, in km. */
+  radiusKm: number;
+}
+
+export function loadPrefs(): Prefs {
+  try {
+    return { onboarded: false, radiusKm: 3, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
+  } catch {
+    return { onboarded: false, radiusKm: 3 };
+  }
+}
+
+export function savePrefs(patch: Partial<Prefs>) {
+  localStorage.setItem(PREFS_KEY, JSON.stringify({ ...loadPrefs(), ...patch }));
 }
 
 /** Default map centre when location is unknown: Warsaw. */

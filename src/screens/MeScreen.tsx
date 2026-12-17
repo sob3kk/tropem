@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { CalendarCheck, CheckCircle2, ChevronRight, Compass, Eye, PawPrint, Plus, PlusSquare, Share, ShieldAlert, Users } from 'lucide-react';
+import { CalendarCheck, CheckCircle2, ChevronRight, Compass, Eye, LogOut, Mail, PawPrint, Plus, PlusSquare, Share, ShieldAlert, UserRound, Users } from 'lucide-react';
 import { api } from '../lib/api';
-import { useReports, useUserId } from '../lib/hooks';
+import { useAccount, useReports, useUserId } from '../lib/hooks';
 import { money, timeAgo } from '../lib/format';
 import type { Report, ReportStatus } from '../lib/types';
-import { PetAvatar, Skeleton } from '../components/ui';
+import { PetAvatar, Skeleton, useToast } from '../components/ui';
 import './MeScreen.css';
 
 const STATUS: Record<ReportStatus, { label: string; cls: string }> = {
@@ -65,6 +65,60 @@ function ReportRow({ report }: { report: Report }) {
         <ChevronRight size={20} className="me-row-chevron" aria-hidden="true" />
       </a>
     </li>
+  );
+}
+
+function AccountSection() {
+  const account = useAccount();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (!account) return null;
+  const address = account.email ?? account.phone;
+
+  async function signOut() {
+    setBusy(true);
+    try {
+      await api.auth.signOut();
+    } catch (e) {
+      toast((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="me-section" aria-labelledby="me-account">
+      <h2 id="me-account" className="section-title">Konto</h2>
+      {account.anonymous || !address ? (
+        <div className="card card-pad stack gap-12">
+          <div className="row gap-12">
+            <span className="me-account-icon" aria-hidden="true"><UserRound size={22} /></span>
+            <div className="grow">
+              <div className="strong">Bez konta</div>
+              <p className="small muted">Twoje ogłoszenia są przypisane do tego urządzenia. Dodaj e-mail, żeby ich nie stracić po zmianie telefonu.</p>
+            </div>
+          </div>
+          <a className="btn btn-secondary btn-block" href="#/login">
+            <Mail size={20} aria-hidden="true" />
+            Dodaj e-mail
+          </a>
+        </div>
+      ) : (
+        <div className="card me-about">
+          <div className="me-about-row">
+            <span className="row gap-8 grow" style={{ minWidth: 0 }}>
+              <CheckCircle2 size={20} aria-hidden="true" style={{ color: 'var(--ok)', flex: 'none' }} />
+              <span className="ellipsis">{address}</span>
+            </span>
+          </div>
+          <div className="me-about-row">
+            <button type="button" className="btn btn-ghost" style={{ paddingLeft: 0 }} onClick={signOut} disabled={busy}>
+              <LogOut size={18} aria-hidden="true" />
+              Wyloguj się
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -132,6 +186,9 @@ export function MeScreen() {
             </ul>
           )}
         </section>
+
+        {/* Account --------------------------------------------------------- */}
+        <AccountSection />
 
         {/* Install --------------------------------------------------------- */}
         <section className="me-section" aria-labelledby="me-install">
