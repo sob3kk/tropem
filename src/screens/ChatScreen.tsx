@@ -77,7 +77,7 @@ export function ChatScreen({ id }: { id: string }) {
           icon={<MessageCircleOff size={44} aria-hidden="true" />}
           title="Nie ma takiej rozmowy"
           body={claim.error ? 'Sprawdź połączenie z internetem i spróbuj ponownie.' : 'Mogła zostać usunięta albo należy do innego konta.'}
-          action={<a className="btn btn-secondary" href="#/me">Moje rozmowy</a>}
+          action={<a className="btn btn-secondary" href="#/czaty">Wszystkie czaty</a>}
         />
       </div>
     );

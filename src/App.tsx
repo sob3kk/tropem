@@ -1,5 +1,5 @@
 import { Component, useEffect, type ReactNode } from 'react';
-import { Bell, HeartHandshake, Map as MapIcon, PawPrint, Plus, User } from 'lucide-react';
+import { Bell, HeartHandshake, Map as MapIcon, MessagesSquare, PawPrint, Plus, User } from 'lucide-react';
 import { useRoute, type Route } from './lib/router';
 import { onAuthError } from './lib/authReturn';
 import { ToastProvider, useToast } from './components/ui';
@@ -13,6 +13,7 @@ import { MeScreen } from './screens/MeScreen';
 import { ClaimScreen } from './screens/ClaimScreen';
 import { ChatScreen } from './screens/ChatScreen';
 import { InboxScreen } from './screens/InboxScreen';
+import { ChatsScreen, unreadChats } from './screens/ChatsScreen';
 import { FoundListScreen } from './screens/FoundListScreen';
 import { NewFoundScreen } from './screens/NewFoundScreen';
 import { EditReportScreen } from './screens/EditReportScreen';
@@ -75,6 +76,7 @@ function Screen({ route }: { route: Route }) {
         </RequireLogin>
       );
     case 'inbox': return <InboxScreen />;
+    case 'chats': return <ChatsScreen />;
     case 'found': return <FoundListScreen />;
     case 'foundNew':
       return (
@@ -98,6 +100,7 @@ const TABS = [
   { name: 'map', href: '#/', label: 'Mapa' },
   { name: 'found', href: '#/znalezione', label: 'Znalezione' },
   { name: 'new', href: '#/new', label: 'Zgłoś' },
+  { name: 'chats', href: '#/czaty', label: 'Czaty' },
   { name: 'inbox', href: '#/powiadomienia', label: 'Powiadomienia' },
   { name: 'me', href: '#/me', label: 'Moje' }
 ] as const;
@@ -114,6 +117,18 @@ function BellIcon() {
   );
 }
 
+/** Chat bubble with the number of conversations that have something new. */
+function ChatsIcon() {
+  const { data } = useNotifications();
+  const n = unreadChats(data).size;
+  return (
+    <span className="tab-icon">
+      <MessagesSquare size={24} aria-hidden="true" />
+      {n > 0 && <span className="tab-badge" aria-label={`${n} nowych rozmów`}>{n > 9 ? '9+' : n}</span>}
+    </span>
+  );
+}
+
 /** Shows a toast when coming back from a failed or cancelled Google/Facebook sign-in. */
 function AuthErrorToast() {
   const toast = useToast();
@@ -124,7 +139,7 @@ function AuthErrorToast() {
 export default function App() {
   // useRoute must be called only here: it tracks in-app history depth for Back buttons.
   const route = useRoute();
-  const showTabs = route.name === 'map' || route.name === 'me' || route.name === 'inbox' || route.name === 'found';
+  const showTabs = route.name === 'map' || route.name === 'me' || route.name === 'inbox' || route.name === 'found' || route.name === 'chats';
   const content = <Screen route={route} />;
 
   return (
@@ -143,7 +158,7 @@ export default function App() {
               Tropem
             </a>
             {TABS.map((t) => (
-              <a key={t.name} href={t.href} className={'tab' + (t.name === 'new' ? ' tab-primary' : '')} aria-current={route.name === t.name || (t.name === 'map' && route.name === 'report') ? 'page' : undefined}>
+              <a key={t.name} href={t.href} className={'tab' + (t.name === 'new' ? ' tab-primary' : '')} aria-current={route.name === t.name || (t.name === 'map' && route.name === 'report') || (t.name === 'chats' && route.name === 'chat') ? 'page' : undefined}>
                 {t.name === 'map' && <MapIcon size={24} aria-hidden="true" />}
                 {t.name === 'new' && (
                   <span className="tab-plus">
@@ -151,6 +166,7 @@ export default function App() {
                   </span>
                 )}
                 {t.name === 'found' && <HeartHandshake size={24} aria-hidden="true" />}
+                {t.name === 'chats' && <ChatsIcon />}
                 {t.name === 'inbox' && <BellIcon />}
                 {t.name === 'me' && <User size={24} aria-hidden="true" />}
                 {t.label}

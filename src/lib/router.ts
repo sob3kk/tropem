@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
  *  #/r/:id/mam   "Mam go!" — I have this animal ("To mój!" on a found one)
  *  #/r/:id/edytuj  edit a post
  *  #/moderacja   moderation (moderators only)
+ *  #/czaty       all conversations (tab)
  *  #/czat/:id    chat about one "Mam go!" claim
  *  #/powiadomienia  notifications (bell)
  *  #/znalezione       "Znalazłem": found animals looking for their owner (a list, no map)
@@ -23,6 +24,7 @@ export type Route =
   | { name: 'edit'; id: string }
   | { name: 'admin' }
   | { name: 'chat'; id: string }
+  | { name: 'chats' }
   | { name: 'inbox' }
   | { name: 'found' }
   | { name: 'foundNew' }
@@ -39,6 +41,7 @@ export function parse(hash: string): Route {
     return { name: 'report', id: parts[1] };
   }
   if (parts[0] === 'czat' && parts[1]) return { name: 'chat', id: parts[1] };
+  if (parts[0] === 'czaty') return { name: 'chats' };
   if (parts[0] === 'powiadomienia') return { name: 'inbox' };
   if (parts[0] === 'moderacja') return { name: 'admin' };
   if (parts[0] === 'znalezione') return parts[1] === 'nowe' ? { name: 'foundNew' } : { name: 'found' };
@@ -56,6 +59,7 @@ export function href(route: Route): string {
     case 'edit': return `#/r/${route.id}/edytuj`;
     case 'admin': return '#/moderacja';
     case 'chat': return `#/czat/${route.id}`;
+    case 'chats': return '#/czaty';
     case 'inbox': return '#/powiadomienia';
     case 'found': return '#/znalezione';
     case 'foundNew': return '#/znalezione/nowe';
