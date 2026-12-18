@@ -1,5 +1,5 @@
 import { Component, useEffect, type ReactNode } from 'react';
-import { Bell, Map as MapIcon, PawPrint, Plus, User } from 'lucide-react';
+import { Bell, HeartHandshake, Map as MapIcon, PawPrint, Plus, User } from 'lucide-react';
 import { useRoute, type Route } from './lib/router';
 import { onAuthError } from './lib/authReturn';
 import { ToastProvider, useToast } from './components/ui';
@@ -13,6 +13,8 @@ import { MeScreen } from './screens/MeScreen';
 import { ClaimScreen } from './screens/ClaimScreen';
 import { ChatScreen } from './screens/ChatScreen';
 import { InboxScreen } from './screens/InboxScreen';
+import { FoundListScreen } from './screens/FoundListScreen';
+import { NewFoundScreen } from './screens/NewFoundScreen';
 import { useNotifications } from './lib/hooks';
 
 /** Keeps one broken screen from blanking the whole app. */
@@ -48,7 +50,7 @@ function Screen({ route }: { route: Route }) {
       );
     case 'claim':
       return (
-        <RequireLogin key={route.id} screenTitle="Mam go!" title="Zaloguj się, żeby napisać do właściciela" reason="Właściciel zobaczy Twoje zdjęcie i, jeśli to jego zwierzak, napisze do Ciebie na czacie. Twój e-mail i numer telefonu nie są pokazywane.">
+        <RequireLogin key={route.id} screenTitle="Kontakt" title="Zaloguj się, żeby wysłać zgłoszenie" reason="Druga osoba zobaczy Twoje zdjęcie i, jeśli się zgadza, napisze do Ciebie na czacie. Twój e-mail i numer telefonu nie są pokazywane.">
           <ClaimScreen id={route.id} />
         </RequireLogin>
       );
@@ -59,6 +61,13 @@ function Screen({ route }: { route: Route }) {
         </RequireLogin>
       );
     case 'inbox': return <InboxScreen />;
+    case 'found': return <FoundListScreen />;
+    case 'foundNew':
+      return (
+        <RequireLogin screenTitle="Znalazłem zwierzaka" title="Zaloguj się, żeby dodać znalezione zwierzę" reason="Właściciel napisze „To mój!”, a Ty zdecydujesz, czy z nim rozmawiać. Twój e-mail i numer telefonu nie są pokazywane.">
+          <NewFoundScreen />
+        </RequireLogin>
+      );
     case 'new':
       return (
         <RequireLogin screenTitle="Zgłoś zaginięcie" title="Zaloguj się, żeby dodać ogłoszenie" reason="Konto pozwala zarządzać ogłoszeniem: oznaczyć zwierzaka jako odnalezionego i odpowiadać osobom, które go widziały.">
@@ -73,6 +82,7 @@ function Screen({ route }: { route: Route }) {
 
 const TABS = [
   { name: 'map', href: '#/', label: 'Mapa' },
+  { name: 'found', href: '#/znalezione', label: 'Znalezione' },
   { name: 'new', href: '#/new', label: 'Zgłoś' },
   { name: 'inbox', href: '#/powiadomienia', label: 'Powiadomienia' },
   { name: 'me', href: '#/me', label: 'Moje' }
@@ -100,7 +110,7 @@ function AuthErrorToast() {
 export default function App() {
   // useRoute must be called only here: it tracks in-app history depth for Back buttons.
   const route = useRoute();
-  const showTabs = route.name === 'map' || route.name === 'me' || route.name === 'inbox';
+  const showTabs = route.name === 'map' || route.name === 'me' || route.name === 'inbox' || route.name === 'found';
   const content = <Screen route={route} />;
 
   return (
@@ -126,6 +136,7 @@ export default function App() {
                     <Plus size={22} strokeWidth={2.6} aria-hidden="true" />
                   </span>
                 )}
+                {t.name === 'found' && <HeartHandshake size={24} aria-hidden="true" />}
                 {t.name === 'inbox' && <BellIcon />}
                 {t.name === 'me' && <User size={24} aria-hidden="true" />}
                 {t.label}

@@ -1,4 +1,7 @@
 export type Species = 'dog' | 'cat' | 'other';
+/** lost: an owner looks for their animal (shown on the map). found: someone found an animal and looks for its owner ("Znalazłem", no map). */
+export type ReportKind = 'lost' | 'found';
+/** 'lost' means the post is open (still searching), whatever its kind. 'found' = back home, 'closed' = withdrawn. */
 export type ReportStatus = 'lost' | 'found' | 'closed';
 export type Certainty = 'sure' | 'likely' | 'unsure';
 
@@ -10,6 +13,8 @@ export interface LatLng {
 export interface Report {
   id: string;
   createdAt: string;
+  kind: ReportKind;
+  /** The author of the post: the owner for a lost animal, the finder for a found one. */
   ownerId: string;
   name: string;
   species: Species;
@@ -66,22 +71,26 @@ export interface NewSightingInput {
   photo: File | null;
 }
 
-/** "Mam go!": someone says they have the animal. pending → owner writes (accepted) or "To nie mój zwierzak" (rejected). */
+/** A request to talk about one post. pending → the post's author writes first (accepted) or answers "not this one" (rejected).
+ *  On a lost animal it is "Mam go!" (sent by a finder); on a found animal it is "To mój!" (sent by an owner). */
 export type ClaimStatus = 'pending' | 'accepted' | 'rejected' | 'blocked';
 
 export interface Claim {
   id: string;
   reportId: string;
-  finderId: string;
-  ownerId: string;
+  reportKind: ReportKind;
+  /** Who sent the claim: the finder for "Mam go!", the owner for "To mój!". */
+  claimantId: string;
+  /** The post's author, who decides and writes first. */
+  authorId: string;
   createdAt: string;
-  /** Fresh photo the finder took of the animal. */
+  /** "Mam go!": a fresh photo of the animal. "To mój!": the owner's own photo of their animal. */
   photoUrl: string;
   note: string;
   status: ClaimStatus;
   /** First names only; e-mails and phone numbers are never shown. */
-  finderName: string;
-  ownerName: string;
+  claimantName: string;
+  authorName: string;
   reportName: string;
   reportStatus: ReportStatus;
   reportPhoto: string | null;
@@ -108,7 +117,20 @@ export interface AppNotification {
   reportId: string | null;
   claimId: string | null;
   reportName: string;
+  reportKind: ReportKind;
   actorName: string;
+}
+
+export interface NewFoundInput {
+  species: Species;
+  breed: string;
+  description: string;
+  /** Where the animal is now, e.g. "U mnie w domu". */
+  whereNow: string;
+  photos: File[];
+  foundAt: string;
+  location: LatLng;
+  placeLabel: string;
 }
 
 export interface NewClaimInput {
@@ -157,10 +179,13 @@ export interface Api {
   auth: AuthApi;
   /** The signed-in user's id. Throws NotSignedInError when nobody is signed in. */
   userId(): Promise<string>;
+  /** Posts of both kinds, newest first. */
   listReports(): Promise<Report[]>;
   getReport(id: string): Promise<Report | null>;
   listSightings(reportId: string): Promise<Sighting[]>;
   createReport(input: NewReportInput): Promise<Report>;
+  /** "Znalazłem": a found animal looking for its owner. */
+  createFound(input: NewFoundInput): Promise<Report>;
   createSighting(input: NewSightingInput): Promise<Sighting>;
   setStatus(reportId: string, status: ReportStatus): Promise<void>;
 
@@ -188,3 +213,8 @@ export interface Api {
 
 export const SPECIES_LABEL: Record<Species, string> = { dog: 'Pies', cat: 'Kot', other: 'Inne' };
 export const CERTAINTY_LABEL: Record<Certainty, string> = { sure: 'Na pewno', likely: 'Chyba tak', unsure: 'Nie wiem' };
+
+export const FOUND_TITLE: Record<Species, string> = { dog: 'Znaleziony pies', cat: 'Znaleziony kot', other: 'Znalezione zwierzę' };
+
+/** Where a found animal was picked up is kept only to about 100 m: the list shows the street, never the exact spot. */
+export const roundLocation = (p: LatLng): LatLng => ({ lat: Math.round(p.lat * 1000) / 1000, lng: Math.round(p.lng * 1000) / 1000 });

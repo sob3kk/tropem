@@ -43,6 +43,7 @@ export function PrivacyScreen() {
             <li>Przeglądanie jest dostępne dla każdego. Dodawanie ogłoszeń i zgłoszeń widzeń wymaga zalogowania przez Google lub Facebooka i ukończonych 16 lat.</li>
             <li>Dodawaj tylko prawdziwe informacje i własne zdjęcia (albo takie, do których masz prawa).</li>
             <li>„Mam go!” wysyłaj tylko wtedy, gdy naprawdę masz zwierzę przy sobie, ze świeżym zdjęciem. Rozmowę rozpoczyna zawsze właściciel.</li>
+            <li>„To mój!” wysyłaj tylko o własnym zwierzaku. Rozmowę rozpoczyna zawsze znalazca. Za oddanie zwierzaka nie wolno żądać pieniędzy.</li>
             <li>Zakazane są: fałszywe ogłoszenia i widzenia, sprzedaż zwierząt, żądanie pieniędzy z góry, obraźliwe treści i podawanie cudzych danych osobowych.</li>
             <li>Nagroda w ogłoszeniu to prywatna deklaracja właściciela. Tropem nie pośredniczy w płatnościach i nie odpowiada za ich wykonanie. Nigdy nie płać nikomu przed odzyskaniem zwierzęcia.</li>
             <li>Możemy ukryć lub usunąć treści łamiące te zasady i zablokować konto, które je łamie.</li>
@@ -53,7 +54,8 @@ export function PrivacyScreen() {
         <Section title="3. Jakie dane przetwarzamy">
           <ul>
             <li><strong>Z konta Google lub Facebook:</strong> imię i nazwisko, adres e-mail, zdjęcie profilowe i identyfikator konta. Nie dostajemy Twojego hasła.</li>
-            <li><strong>„Mam go!” i czat:</strong> zdjęcie zwierzęcia, opis oraz wiadomości i zdjęcia z rozmowy. Widzą je tylko obie strony rozmowy. Rozmówca widzi Twoje imię (bez nazwiska i e-maila).</li>
+            <li><strong>„Znalazłem”:</strong> zdjęcia i opis znalezionego zwierzaka są publiczne, ale miejsce znalezienia zapisujemy tylko z dokładnością do około 100 m i pokazujemy jako ulicę i dzielnicę, bez mapy.</li>
+            <li><strong>„Mam go!”, „To mój!” i czat:</strong> zdjęcie zwierzęcia, opis oraz wiadomości i zdjęcia z rozmowy. Widzą je tylko obie strony rozmowy. Rozmówca widzi Twoje imię (bez nazwiska i e-maila).</li>
             <li><strong>Zgłoszenia nadużyć i blokady</strong> — żeby moderator mógł sprawdzić zgłoszenie i chronić użytkowników.</li>
             <li><strong>To, co dodajesz:</strong> ogłoszenia, opisy, zdjęcia zwierząt oraz miejsca i godziny widzeń. Te treści są <strong>publiczne</strong> — widzi je każdy odwiedzający.</li>
             <li><strong>Lokalizacja urządzenia:</strong> tylko gdy na to pozwolisz, i tylko w Twojej przeglądarce — żeby pokazać mapę wokół Ciebie. Nie zapisujemy jej na serwerze.</li>

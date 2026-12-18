@@ -1,6 +1,6 @@
 import {
   NotSignedInError, chatOpen, type Api, type AppNotification, type AuthApi, type Claim, type ClaimStatus, type Message,
-  type NewClaimInput, type NewReportInput, type NewSightingInput, type NotificationKind, type Report, type ReportStatus, type Sighting
+  type NewClaimInput, type NewFoundInput, type NewReportInput, type NewSightingInput, type NotificationKind, type Report, type ReportKind, type ReportStatus, type Sighting, FOUND_TITLE, roundLocation
 } from './types';
 import { blobToDataUrl, shrinkImage } from './image';
 
@@ -15,7 +15,7 @@ type StoredReport = Omit<Report, 'sightingsCount' | 'lastSightingAt'>;
 interface StoredClaim {
   id: string;
   reportId: string;
-  finderId: string;
+  claimantId: string;
   createdAt: string;
   photoUrl: string;
   note: string;
@@ -31,7 +31,13 @@ interface Db {
   notifications: StoredNotification[];
   blocks: { blocker: string; blocked: string }[];
   abuse: { reporter: string; claimId: string; reason: string; at: string }[];
+  /** Set once the stage 3 example "Znalazłem" posts were added to older saved data. */
+  foundSeeded?: boolean;
 }
+
+/** Author of the example "Znalazłem" posts, and an owner who answers the user's own "Znalazłem" post. */
+const FOUND_AUTHOR = 'demo-found-author';
+const LOOKING_OWNER = 'demo-looking-owner';
 
 const id = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
 const ago = (min: number) => new Date(Date.now() - min * 60000).toISOString();
@@ -48,21 +54,21 @@ function seed(): Db {
       description: 'Czarna z białą łatą na piersi, czerwona obroża. Lekko kuleje na tylną łapę.',
       behaviour: 'Płochliwa. Nie goń i nie wołaj jej — zgłoś miejsce i zostań w pobliżu.',
       photoUrls: [], lastSeenAt: ago(2 * 1440), location: { lat: 52.2006, lng: 21.0128 }, placeLabel: 'ul. Malczewskiego, Mokotów',
-      status: 'lost', alertRadiusKm: 3, rewardTotal: 500
+      kind: 'lost', status: 'lost', alertRadiusKm: 3, rewardTotal: 500
     },
     {
       id: rex, createdAt: ago(1300), ownerId: neighbour, name: 'Rex', species: 'dog', breed: 'owczarek niemiecki',
       description: 'Duży, podpalany, niebieska obroża z adresówką. Zachipowany.',
       behaviour: 'Przyjazny, ale nie podchodź do niego, gdy jest przy ulicy.',
       photoUrls: [], lastSeenAt: ago(1300), location: { lat: 52.1905, lng: 21.0262 }, placeLabel: 'ul. Woronicza, Mokotów',
-      status: 'lost', alertRadiusKm: 5, rewardTotal: 1000
+      kind: 'lost', status: 'lost', alertRadiusKm: 5, rewardTotal: 1000
     },
     {
       id: mruczek, createdAt: ago(5 * 1440), ownerId: neighbour, name: 'Mruczek', species: 'cat', breed: 'europejski, rudy',
       description: 'Rudy pręgowany kocur, biała końcówka ogona, bez obroży.',
       behaviour: 'Chowa się w piwnicach i pod samochodami. Sprawdź piwnicę i daj znać.',
       photoUrls: [], lastSeenAt: ago(5 * 1440), location: { lat: 52.2071, lng: 21.0035 }, placeLabel: 'ul. Narbutta, Mokotów',
-      status: 'lost', alertRadiusKm: 1, rewardTotal: 200
+      kind: 'lost', status: 'lost', alertRadiusKm: 1, rewardTotal: 200
     }
   ];
   const sightings: Sighting[] = [
@@ -70,7 +76,44 @@ function seed(): Db {
     { id: id(), reportId: luna, userId: 'demo-b', createdAt: ago(40), seenAt: ago(42), location: { lat: 52.1978, lng: 21.0236 }, placeLabel: 'Park Dreszera, przy stawie', certainty: 'sure', note: 'Piła wodę przy stawie, uciekła na mój widok.', photoUrl: null },
     { id: id(), reportId: rex, userId: 'demo-c', createdAt: ago(600), seenAt: ago(610), location: { lat: 52.1871, lng: 21.0219 }, placeLabel: 'Pole Mokotowskie, wejście od Żwirki', certainty: 'unsure', note: '', photoUrl: null }
   ];
-  return { me, reports, sightings, claims: [], messages: [], notifications: [], blocks: [], abuse: [] };
+  return { me, reports: [...reports, ...seedFound()], sightings, claims: [], messages: [], notifications: [], blocks: [], abuse: [], foundSeeded: true };
+}
+
+/** A drawn picture standing in for a real photo (the demo has no real pictures). */
+function drawing(species: 'dog' | 'cat', bg: [string, string], fur: string) {
+  const head = species === 'cat'
+    ? '<path d="M140 120 L160 60 L190 105 Z M260 120 L240 60 L210 105 Z" fill="' + fur + '"/><circle cx="200" cy="150" r="70" fill="' + fur + '"/>'
+    : '<ellipse cx="135" cy="140" rx="26" ry="52" fill="' + fur + '"/><ellipse cx="265" cy="140" rx="26" ry="52" fill="' + fur + '"/><circle cx="200" cy="150" r="68" fill="' + fur + '"/>';
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + bg[0] + '"/><stop offset="1" stop-color="' + bg[1] + '"/></linearGradient></defs><rect width="400" height="300" fill="url(#g)"/>' +
+    head + '<circle cx="176" cy="140" r="8" fill="#1d1a17"/><circle cx="224" cy="140" r="8" fill="#1d1a17"/><ellipse cx="200" cy="172" rx="12" ry="8" fill="#1d1a17"/>' +
+    '<text x="200" y="284" font-family="sans-serif" font-size="16" fill="#fff" text-anchor="middle">przykładowe zdjęcie (tryb demo)</text></svg>'
+  );
+}
+
+/** Example "Znalazłem" posts: animals people found and keep until the owner turns up. */
+function seedFound(): StoredReport[] {
+  const base = { ownerId: FOUND_AUTHOR, kind: 'found' as const, status: 'lost' as const, alertRadiusKm: 1, rewardTotal: 0 };
+  return [
+    {
+      ...base, id: id(), createdAt: ago(35), name: FOUND_TITLE.dog, species: 'dog', breed: 'mały, biszkoptowy, kręcona sierść',
+      description: 'Bez obroży, bardzo przyjazny, zadbany. Chyba niedawno się zgubił.', behaviour: 'U mnie w domu',
+      photoUrls: [drawing('dog', ['#f3dfc1', '#d9a86c'], '#c98a4b')], lastSeenAt: ago(60),
+      location: { lat: 52.204, lng: 21.017 }, placeLabel: 'ul. Rakowiecka, Mokotów'
+    },
+    {
+      ...base, id: id(), createdAt: ago(5 * 60), name: FOUND_TITLE.cat, species: 'cat', breed: 'szary pręgowany, biały brzuch',
+      description: 'Siedział na klatce schodowej i miauczał. Obroża z dzwoneczkiem, bez adresówki.', behaviour: 'U mnie w domu',
+      photoUrls: [drawing('cat', ['#dfe6ee', '#9fb0c4'], '#6f7782')], lastSeenAt: ago(6 * 60),
+      location: { lat: 52.193, lng: 21.035 }, placeLabel: 'ul. Bukowińska, Mokotów'
+    },
+    {
+      ...base, id: id(), createdAt: ago(2 * 1440), name: FOUND_TITLE.dog, species: 'dog', breed: 'duży, czarny, labrador?',
+      description: 'Ma czerwoną obrożę i chip (sprawdzone u weterynarza, ale chip niezarejestrowany).', behaviour: 'W schronisku na Paluchu',
+      photoUrls: [drawing('dog', ['#e4e9dc', '#a9b796'], '#2b2724')], lastSeenAt: ago(2 * 1440 + 120),
+      location: { lat: 52.165, lng: 20.98 }, placeLabel: 'ul. Łopuszańska, Włochy'
+    }
+  ];
 }
 
 function load(): Db {
@@ -84,6 +127,14 @@ function load(): Db {
       db.notifications ??= [];
       db.blocks ??= [];
       db.abuse ??= [];
+      for (const r of db.reports) r.kind ??= 'lost';
+      // Stage 2 saved the claim's sender as "finderId".
+      for (const c of db.claims as (StoredClaim & { finderId?: string })[]) c.claimantId ??= c.finderId!;
+      if (!db.foundSeeded) {
+        db.reports.push(...seedFound());
+        db.foundSeeded = true;
+        save(db);
+      }
       return db;
     }
   } catch {
@@ -147,7 +198,7 @@ const demoAuth: AuthApi = {
     const mine = new Set(db.reports.filter((r) => r.ownerId === db.me).map((r) => r.id));
     db.reports = db.reports.filter((r) => !mine.has(r.id));
     db.sightings = db.sightings.filter((x) => x.userId !== db.me && !mine.has(x.reportId));
-    const gone = new Set(db.claims.filter((c) => c.finderId === db.me || mine.has(c.reportId)).map((c) => c.id));
+    const gone = new Set(db.claims.filter((c) => c.claimantId === db.me || mine.has(c.reportId)).map((c) => c.id));
     db.claims = db.claims.filter((c) => !gone.has(c.id));
     db.messages = db.messages.filter((m) => !gone.has(m.claimId));
     db.notifications = db.notifications.filter((n) => n.userId !== db.me);
@@ -166,7 +217,7 @@ const demoAuth: AuthApi = {
  * and a made-up finder sends a claim a few seconds after you add your own report. */
 const NEIGHBOUR = 'demo-neighbour';
 const FINDER = 'demo-finder';
-const NAMES: Record<string, string> = { [NEIGHBOUR]: 'Marek', [FINDER]: 'Kasia' };
+const NAMES: Record<string, string> = { [NEIGHBOUR]: 'Marek', [FINDER]: 'Kasia', [FOUND_AUTHOR]: 'Tomek', [LOOKING_OWNER]: 'Ania' };
 const nameOf = (db: Db, uid: string) => (uid === db.me ? 'Ola' : NAMES[uid] ?? 'Sąsiad');
 
 function hydrateClaim(db: Db, c: StoredClaim): Claim | null {
@@ -174,7 +225,7 @@ function hydrateClaim(db: Db, c: StoredClaim): Claim | null {
   if (!r) return null;
   const last = db.messages.filter((m) => m.claimId === c.id).map((m) => m.createdAt).sort().pop() ?? null;
   return {
-    ...c, ownerId: r.ownerId, finderName: nameOf(db, c.finderId), ownerName: nameOf(db, r.ownerId), reportName: r.name,
+    ...c, authorId: r.ownerId, reportKind: r.kind, claimantName: nameOf(db, c.claimantId), authorName: nameOf(db, r.ownerId), reportName: r.name,
     reportStatus: r.status, reportPhoto: r.photoUrls[0] ?? null, species: r.species, lastMessageAt: last
   };
 }
@@ -192,7 +243,7 @@ function pushNotification(db: Db, userId: string, kind: NotificationKind, report
     }
   }
   db.notifications.push({
-    id: id(), userId, kind, createdAt: now, readAt: null, reportId, claimId, reportName: report?.name ?? '', actorName: nameOf(db, actorId)
+    id: id(), userId, kind, createdAt: now, readAt: null, reportId, claimId, reportName: report?.name ?? '', reportKind: report?.kind ?? 'lost', actorName: nameOf(db, actorId)
   });
 }
 
@@ -225,6 +276,17 @@ const FINDER_REPLIES = [
   'Super, czekamy!'
 ];
 
+const LOOKING_OWNER_REPLIES = [
+  'Ma małą bliznę nad lewym okiem i biały pazur na prawej przedniej łapie. Mogę też pokazać książeczkę szczepień.',
+  'Mogę przyjechać dziś po 17. Pasuje?',
+  'Dziękuję ogromnie, do zobaczenia!'
+];
+const FOUND_AUTHOR_REPLIES = [
+  'Zgadza się! Możesz przyjechać dziś po 17 — napiszę dokładny adres, jak będziesz w drodze.',
+  'Weź proszę smycz albo transporter.',
+  'Do zobaczenia!'
+];
+
 /** A drawn "photo" for the made-up finder's claim (the demo has no real pictures). */
 const SAMPLE_PHOTO =
   'data:image/svg+xml;utf8,' +
@@ -232,14 +294,19 @@ const SAMPLE_PHOTO =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfe3c8"/><stop offset="1" stop-color="#8fb39a"/></linearGradient></defs><rect width="400" height="300" fill="url(#g)"/><g fill="#3b2f2a" opacity="0.85"><ellipse cx="200" cy="190" rx="62" ry="54"/><ellipse cx="128" cy="120" rx="24" ry="32"/><ellipse cx="176" cy="88" rx="24" ry="32"/><ellipse cx="224" cy="88" rx="24" ry="32"/><ellipse cx="272" cy="120" rx="24" ry="32"/></g><text x="200" y="284" font-family="sans-serif" font-size="16" fill="#fff" text-anchor="middle">przykładowe zdjęcie (tryb demo)</text></svg>'
   );
 
-function demoFinderClaims(reportId: string) {
+function demoFinderClaims(reportId: string, kind: ReportKind) {
   later(6000, (db) => {
     const r = db.reports.find((x) => x.id === reportId);
     if (!r || r.status !== 'lost') return;
-    const c: StoredClaim = {
-      id: id(), reportId, finderId: FINDER, createdAt: new Date().toISOString(), photoUrl: SAMPLE_PHOTO,
-      note: 'Siedzi przy mnie przy wejściu do parku. Ma obrożę, jest spokojny/a.', status: 'pending'
-    };
+    const c: StoredClaim = kind === 'lost'
+      ? {
+          id: id(), reportId, claimantId: FINDER, createdAt: new Date().toISOString(), photoUrl: SAMPLE_PHOTO,
+          note: 'Siedzi przy mnie przy wejściu do parku. Ma obrożę, jest spokojny/a.', status: 'pending'
+        }
+      : {
+          id: id(), reportId, claimantId: LOOKING_OWNER, createdAt: new Date().toISOString(), photoUrl: SAMPLE_PHOTO,
+          note: 'To chyba mój! Zginął wczoraj wieczorem niedaleko. Ma małą bliznę nad lewym okiem.', status: 'pending'
+        };
     db.claims.push(c);
     pushNotification(db, r.ownerId, 'claim', reportId, c.id, FINDER);
   });
@@ -269,7 +336,7 @@ export const demoApi: Api = {
     const db = load();
     const photoUrls = await Promise.all(input.photos.map(toDataUrl));
     const r: StoredReport = {
-      id: id(), createdAt: new Date().toISOString(), ownerId: db.me, name: input.name, species: input.species,
+      id: id(), createdAt: new Date().toISOString(), kind: 'lost', ownerId: db.me, name: input.name, species: input.species,
       breed: input.breed, description: input.description, behaviour: input.behaviour, photoUrls,
       lastSeenAt: new Date(input.lastSeenAt).toISOString(), location: input.location, placeLabel: input.placeLabel,
       status: 'lost', alertRadiusKm: input.alertRadiusKm, rewardTotal: input.reward
@@ -277,12 +344,29 @@ export const demoApi: Api = {
     db.reports.push(r);
     save(db);
     notify();
-    demoFinderClaims(r.id);
+    demoFinderClaims(r.id, 'lost');
+    return hydrate(db, r);
+  },
+  async createFound(input: NewFoundInput) {
+    if (!signedIn()) throw new NotSignedInError();
+    const db = load();
+    const photoUrls = await Promise.all(input.photos.map(toDataUrl));
+    const r: StoredReport = {
+      id: id(), createdAt: new Date().toISOString(), kind: 'found', ownerId: db.me, name: FOUND_TITLE[input.species], species: input.species,
+      breed: input.breed, description: input.description, behaviour: input.whereNow, photoUrls,
+      lastSeenAt: new Date(input.foundAt).toISOString(), location: roundLocation(input.location), placeLabel: input.placeLabel,
+      status: 'lost', alertRadiusKm: 1, rewardTotal: 0
+    };
+    db.reports.push(r);
+    save(db);
+    notify();
+    demoFinderClaims(r.id, 'found');
     return hydrate(db, r);
   },
   async createSighting(input: NewSightingInput) {
     if (!signedIn()) throw new NotSignedInError();
     const db = load();
+    if (db.reports.find((x) => x.id === input.reportId)?.kind !== 'lost') throw new Error('Widzenia zgłasza się tylko dla zaginionych zwierząt.');
     const s: Sighting = {
       id: id(), reportId: input.reportId, userId: db.me, createdAt: new Date().toISOString(),
       seenAt: new Date(input.seenAt).toISOString(), location: input.location, placeLabel: input.placeLabel,
@@ -309,11 +393,11 @@ export const demoApi: Api = {
     const r = db.reports.find((x) => x.id === input.reportId);
     if (!r || r.status !== 'lost') throw new Error('To ogłoszenie jest już zamknięte.');
     if (r.ownerId === db.me) throw new Error('To Twoje ogłoszenie.');
-    if (db.claims.some((c) => c.reportId === r.id && c.finderId === db.me && (c.status === 'pending' || c.status === 'accepted')))
-      throw new Error('Już wysłałeś(-aś) „Mam go!” dla tego zwierzaka.');
+    if (db.claims.some((c) => c.reportId === r.id && c.claimantId === db.me && (c.status === 'pending' || c.status === 'accepted')))
+      throw new Error(r.kind === 'found' ? 'Już wysłałeś(-aś) „To mój!” dla tego zwierzaka.' : 'Już wysłałeś(-aś) „Mam go!” dla tego zwierzaka.');
     if (db.blocks.some((b) => b.blocker === r.ownerId && b.blocked === db.me)) throw new Error('Nie możesz wysłać zgłoszenia do tej osoby.');
     const c: StoredClaim = {
-      id: id(), reportId: r.id, finderId: db.me, createdAt: new Date().toISOString(),
+      id: id(), reportId: r.id, claimantId: db.me, createdAt: new Date().toISOString(),
       photoUrl: await toDataUrl(input.photo), note: input.note, status: 'pending'
     };
     db.claims.push(c);
@@ -324,9 +408,11 @@ export const demoApi: Api = {
       later(4000, (d) => {
         const cl = d.claims.find((x) => x.id === c.id);
         if (!cl || cl.status !== 'pending') return;
-        addMessage(d, cl.id, r.ownerId, `Dzień dobry! Na zdjęciu to chyba ${r.name}! Gdzie jesteś? Mogę od razu podjechać.`);
+        addMessage(d, cl.id, r.ownerId, r.kind === 'found'
+          ? 'Dzień dobry! Możliwe, że to Twój zwierzak. Opisz proszę jakiś znak szczególny, którego nie widać na zdjęciach — wtedy umówimy się na odbiór.'
+          : `Dzień dobry! Na zdjęciu to chyba ${r.name}! Gdzie jesteś? Mogę od razu podjechać.`);
         cl.status = 'accepted';
-        pushNotification(d, cl.finderId, 'claim_accepted', r.id, cl.id, r.ownerId);
+        pushNotification(d, cl.claimantId, 'claim_accepted', r.id, cl.id, r.ownerId);
       });
     }
     return hydrateClaim(db, c)!;
@@ -335,7 +421,7 @@ export const demoApi: Api = {
     if (!signedIn()) return [];
     const db = load();
     return db.claims
-      .filter((c) => c.finderId === db.me || ownerOf(db, c) === db.me)
+      .filter((c) => c.claimantId === db.me || ownerOf(db, c) === db.me)
       .map((c) => hydrateClaim(db, c))
       .filter((c): c is Claim => !!c)
       .sort((a, b) => (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt));
@@ -344,7 +430,7 @@ export const demoApi: Api = {
     if (!signedIn()) throw new NotSignedInError();
     const db = load();
     const c = db.claims.find((x) => x.id === claimId);
-    if (!c || (c.finderId !== db.me && ownerOf(db, c) !== db.me)) return null;
+    if (!c || (c.claimantId !== db.me && ownerOf(db, c) !== db.me)) return null;
     return hydrateClaim(db, c);
   },
   async acceptClaim(claimId, firstMessage) {
@@ -355,12 +441,14 @@ export const demoApi: Api = {
     if (c.status !== 'pending') throw new Error('Na to zgłoszenie już odpowiedziałeś(-aś).');
     addMessage(db, c.id, db.me, firstMessage.trim());
     c.status = 'accepted';
-    pushNotification(db, c.finderId, 'claim_accepted', c.reportId, c.id, db.me);
+    pushNotification(db, c.claimantId, 'claim_accepted', c.reportId, c.id, db.me);
     save(db);
     notify();
-    if (c.finderId === FINDER) later(3500, (d) => {
-      addMessage(d, c.id, FINDER, FINDER_REPLIES[0]);
-      pushNotification(d, d.me, 'message', c.reportId, c.id, FINDER);
+    const claimant = c.claimantId;
+    const replies = claimant === FINDER ? FINDER_REPLIES : claimant === LOOKING_OWNER ? LOOKING_OWNER_REPLIES : null;
+    if (replies) later(3500, (d) => {
+      addMessage(d, c.id, claimant, replies[0]);
+      pushNotification(d, d.me, 'message', c.reportId, c.id, claimant);
     });
   },
   async rejectClaim(claimId) {
@@ -369,7 +457,7 @@ export const demoApi: Api = {
     const c = db.claims.find((x) => x.id === claimId);
     if (!c || ownerOf(db, c) !== db.me || c.status !== 'pending') throw new Error('Nie można odrzucić tego zgłoszenia.');
     c.status = 'rejected';
-    pushNotification(db, c.finderId, 'claim_rejected', c.reportId, c.id, db.me);
+    pushNotification(db, c.claimantId, 'claim_rejected', c.reportId, c.id, db.me);
     save(db);
     notify();
   },
@@ -383,17 +471,18 @@ export const demoApi: Api = {
     const db = load();
     const c = db.claims.find((x) => x.id === claimId);
     const full = c && hydrateClaim(db, c);
-    if (!c || !full || (c.finderId !== db.me && full.ownerId !== db.me)) throw new Error('Nie masz dostępu do tej rozmowy.');
+    if (!c || !full || (c.claimantId !== db.me && full.authorId !== db.me)) throw new Error('Nie masz dostępu do tej rozmowy.');
     if (!chatOpen(full)) throw new Error('Ta rozmowa jest zamknięta.');
     if (!body.trim() && !photo) return;
     addMessage(db, c.id, db.me, body.trim(), photo ? await toDataUrl(photo) : null);
-    const other = c.finderId === db.me ? full.ownerId : c.finderId;
+    const other = c.claimantId === db.me ? full.authorId : c.claimantId;
     pushNotification(db, other, 'message', c.reportId, c.id, db.me);
     save(db);
     notify();
     const theirs = db.messages.filter((m) => m.claimId === c.id && m.senderId === other).length;
-    const replies = other === FINDER ? FINDER_REPLIES : OWNER_REPLIES;
-    const reply = replies[other === FINDER ? theirs : theirs - 1];
+    // The claimant's first reply went out when the chat opened; the author's first message opened it.
+    const replies = other === FINDER ? FINDER_REPLIES : other === LOOKING_OWNER ? LOOKING_OWNER_REPLIES : other === FOUND_AUTHOR ? FOUND_AUTHOR_REPLIES : OWNER_REPLIES;
+    const reply = replies[other === FINDER || other === LOOKING_OWNER ? theirs : theirs - 1];
     if (other in NAMES && reply) later(3000, (d) => {
       const cl = d.claims.find((x) => x.id === c.id);
       if (!cl || cl.status !== 'accepted') return;
@@ -406,10 +495,10 @@ export const demoApi: Api = {
     const db = load();
     const c = db.claims.find((x) => x.id === claimId);
     const owner = c && ownerOf(db, c);
-    if (!c || (c.finderId !== db.me && owner !== db.me)) throw new Error('Nie masz dostępu do tej rozmowy.');
+    if (!c || (c.claimantId !== db.me && owner !== db.me)) throw new Error('Nie masz dostępu do tej rozmowy.');
     db.abuse.push({ reporter: db.me, claimId, reason, at: new Date().toISOString() });
     if (block) {
-      db.blocks.push({ blocker: db.me, blocked: c.finderId === db.me ? owner! : c.finderId });
+      db.blocks.push({ blocker: db.me, blocked: c.claimantId === db.me ? owner! : c.claimantId });
       c.status = 'blocked';
     }
     save(db);

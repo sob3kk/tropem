@@ -12,24 +12,35 @@ import './ChatScreen.css';
 const time = (iso: string) => new Date(iso).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
 
-/** Why the user cannot write right now, or null when they can. */
-function closedReason(c: Claim, isOwner: boolean): { title: string; body: string } | null {
+/** Why the user cannot write right now, or null when they can. The post's author ("isAuthor") always writes first. */
+function closedReason(c: Claim, isAuthor: boolean): { title: string; body: string } | null {
+  const found = c.reportKind === 'found';
   if (c.status === 'pending') {
-    return isOwner
-      ? { title: 'Ta osoba czeka na Twoją odpowiedź', body: 'Wróć do ogłoszenia i wybierz „Napisz do tej osoby” albo „To nie mój zwierzak”.' }
+    if (isAuthor) {
+      return {
+        title: 'Ta osoba czeka na Twoją odpowiedź',
+        body: found ? 'Wróć do ogłoszenia i wybierz „Napisz do tej osoby” albo „To nie ten zwierzak”.' : 'Wróć do ogłoszenia i wybierz „Napisz do tej osoby” albo „To nie mój zwierzak”.'
+      };
+    }
+    return found
+      ? { title: 'Czekasz na odpowiedź znalazcy', body: 'Znalazca porówna Twoje zdjęcie i, jeśli się zgadza, napisze pierwszy. Dostaniesz powiadomienie.' }
       : { title: 'Czekasz na odpowiedź właściciela', body: 'Właściciel porówna Twoje zdjęcie i, jeśli to jego zwierzak, napisze pierwszy. Dostaniesz powiadomienie.' };
   }
   if (c.status === 'rejected') {
-    return isOwner
-      ? { title: 'Odpowiedziałeś(-aś): to nie Twój zwierzak', body: 'Ta rozmowa jest zamknięta.' }
+    if (isAuthor) return { title: found ? 'Odpowiedziałeś(-aś): to nie ten zwierzak' : 'Odpowiedziałeś(-aś): to nie Twój zwierzak', body: 'Ta rozmowa jest zamknięta.' };
+    return found
+      ? { title: 'To nie ten zwierzak', body: 'Znalazca porównał zdjęcie — to inne zwierzę. Trzymamy kciuki, sprawdź resztę listy „Znalezione”.' }
       : { title: 'To nie był ten zwierzak', body: 'Właściciel porównał zdjęcie — to nie jego zwierzę. Dziękujemy, że pomagasz!' };
   }
   if (c.status === 'blocked') return { title: 'Rozmowa zamknięta', body: 'Jedna z osób zgłosiła tę rozmowę. Nie można już pisać.' };
   if (c.reportStatus !== 'lost') {
-    return { title: c.reportStatus === 'found' ? `${c.reportName} jest już w domu` : 'Ogłoszenie zamknięte', body: 'Rozmowa jest teraz tylko do odczytu.' };
+    const home = found ? 'Zwierzak wrócił do właściciela' : `${c.reportName} jest już w domu`;
+    return { title: c.reportStatus === 'found' ? home : 'Ogłoszenie zamknięte', body: 'Rozmowa jest teraz tylko do odczytu.' };
   }
   return null;
 }
+
+const claimWord = (c: Claim) => (c.reportKind === 'found' ? '„To mój!”' : '„Mam go!”');
 
 export function ChatScreen({ id }: { id: string }) {
   const uid = useUserId();
@@ -72,8 +83,8 @@ export function ChatScreen({ id }: { id: string }) {
     );
   }
 
-  const isOwner = c.ownerId === uid;
-  const other = isOwner ? c.finderName : c.ownerName;
+  const isOwner = c.authorId === uid;
+  const other = isOwner ? c.claimantName : c.authorName;
   const closed = closedReason(c, isOwner);
 
   return (
@@ -103,7 +114,7 @@ export function ChatScreen({ id }: { id: string }) {
             e.preventDefault();
             setViewer(c.photoUrl);
           }}
-          aria-label="Zdjęcie z „Mam go!”"
+          aria-label={`Zdjęcie z ${claimWord(c)}`}
         >
           <img src={c.photoUrl} alt="" />
         </button>
@@ -145,7 +156,7 @@ function Thread({ claim, uid, messages, loading, onPhoto }: { claim: Claim; uid:
       {claim.note && (
         <div className="chat-bubble-row">
           <div className="chat-bubble is-note">
-            <span className="xsmall muted">„Mam go!” od {claim.finderName}:</span>
+            <span className="xsmall muted">{claimWord(claim)} od {claim.claimantName}:</span>
             <p>{claim.note}</p>
           </div>
         </div>

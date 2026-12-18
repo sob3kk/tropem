@@ -21,6 +21,19 @@ export function describe(n: AppNotification): { title: string; body: string; hre
   const who = n.actorName || 'Ktoś';
   const chat = n.claimId ? `#/czat/${n.claimId}` : '#/me';
   const report = n.reportId ? `#/r/${n.reportId}` : '#/me';
+  if (n.reportKind === 'found') {
+    // "To mój!" on a found animal: the finder decides, the owner waits.
+    switch (n.kind) {
+      case 'claim':
+        return { title: `${who}: „To mój!”`, body: `${n.reportName} — zobacz zdjęcie i zdecyduj, czy to ten zwierzak.`, href: report };
+      case 'claim_accepted':
+        return { title: `${who} odpisał(a) na Twoje „To mój!”`, body: `Rozmowa o: ${n.reportName}`, href: chat };
+      case 'claim_rejected':
+        return { title: `${n.reportName}: to nie ten zwierzak`, body: 'Znalazca porównał zdjęcie. Sprawdź resztę listy „Znalezione”.', href: chat };
+      default:
+        break;
+    }
+  }
   switch (n.kind) {
     case 'claim':
       return { title: `${who} ma chyba: ${n.reportName}!`, body: 'Zobacz zdjęcie i zdecyduj, czy to Twój zwierzak.', href: report };
@@ -54,7 +67,7 @@ export function InboxScreen() {
       </header>
       <div className="me-body">
         {account === null ? (
-          <LoginPanel title="Zaloguj się" reason="Tu zobaczysz odpowiedzi na „Mam go!”, wiadomości i nowe widzenia Twojego zwierzaka." />
+          <LoginPanel title="Zaloguj się" reason="Tu zobaczysz odpowiedzi na „Mam go!” i „To mój!”, wiadomości i nowe widzenia Twojego zwierzaka." />
         ) : (loading && !data.length) || account === undefined ? (
           <div className="stack gap-12">
             <Skeleton height={72} radius={20} />
@@ -65,7 +78,7 @@ export function InboxScreen() {
             <EmptyState
               icon={<HeartHandshake size={40} aria-hidden="true" />}
               title="Nic nowego"
-              body="Gdy ktoś zgłosi widzenie Twojego zwierzaka, kliknie „Mam go!” albo napisze do Ciebie, zobaczysz to tutaj."
+              body="Gdy ktoś zgłosi widzenie Twojego zwierzaka, kliknie „Mam go!” lub „To mój!” albo napisze do Ciebie, zobaczysz to tutaj."
             />
           </div>
         ) : (

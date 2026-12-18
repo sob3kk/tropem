@@ -1,7 +1,7 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import {
   NotSignedInError, type Account, type Api, type AppNotification, type AuthApi, type Claim, type Message, type NewClaimInput,
-  type NewReportInput, type NewSightingInput, type Provider, type Report, type ReportStatus, type Sighting
+  type NewFoundInput, type NewReportInput, type NewSightingInput, type Provider, type Report, type ReportStatus, type Sighting, FOUND_TITLE, roundLocation
 } from './types';
 import { shrinkImage } from './image';
 import { finishRedirect, rememberReturn } from './authReturn';
@@ -16,7 +16,7 @@ type Row = Record<string, any>;
 
 function toReport(r: Row): Report {
   return {
-    id: r.id, createdAt: r.created_at, ownerId: r.owner_id, name: r.name, species: r.species, breed: r.breed ?? '',
+    id: r.id, createdAt: r.created_at, kind: r.kind ?? 'lost', ownerId: r.owner_id, name: r.name, species: r.species, breed: r.breed ?? '',
     description: r.description ?? '', behaviour: r.behaviour ?? '', photoUrls: r.photo_urls ?? [],
     lastSeenAt: r.last_seen_at, location: { lat: r.lat, lng: r.lng }, placeLabel: r.place_label ?? '',
     status: r.status, alertRadiusKm: r.alert_radius_km, rewardTotal: Number(r.reward_total ?? 0),
@@ -34,8 +34,8 @@ function toSighting(r: Row): Sighting {
 
 function toClaim(r: Row): Claim {
   return {
-    id: r.id, reportId: r.report_id, finderId: r.finder_id, ownerId: r.owner_id, createdAt: r.created_at, photoUrl: r.photo_url,
-    note: r.note ?? '', status: r.status, finderName: r.finder_name || 'Znalazca', ownerName: r.owner_name || 'Właściciel',
+    id: r.id, reportId: r.report_id, claimantId: r.finder_id, authorId: r.owner_id, reportKind: r.report_kind ?? 'lost', createdAt: r.created_at, photoUrl: r.photo_url,
+    note: r.note ?? '', status: r.status, claimantName: r.finder_name || 'Użytkownik', authorName: r.owner_name || 'Użytkownik',
     reportName: r.report_name, reportStatus: r.report_status, reportPhoto: r.report_photo ?? null, species: r.species,
     lastMessageAt: r.last_message_at ?? null
   };
@@ -48,13 +48,13 @@ function toMessage(r: Row): Message {
 function toNotification(r: Row): AppNotification {
   return {
     id: r.id, kind: r.kind, createdAt: r.created_at, readAt: r.read_at ?? null, reportId: r.report_id ?? null,
-    claimId: r.claim_id ?? null, reportName: r.report_name ?? '', actorName: r.actor_name ?? ''
+    claimId: r.claim_id ?? null, reportName: r.report_name ?? '', reportKind: r.report_kind ?? 'lost', actorName: r.actor_name ?? ''
   };
 }
 
 /** Database errors in words a person understands. */
 function friendly(message: string): string {
-  if (/claims_one_open|duplicate key/.test(message)) return 'Już wysłałeś(-aś) „Mam go!” dla tego zwierzaka.';
+  if (/claims_one_open|duplicate key/.test(message)) return 'Już wysłałeś(-aś) zgłoszenie dla tego zwierzaka.';
   if (/row-level security/.test(message)) return 'Nie możesz tego zrobić — rozmowa lub ogłoszenie mogły zostać zamknięte.';
   if (/already answered/.test(message)) return 'Na to zgłoszenie już odpowiedziano.';
   if (/report closed/.test(message)) return 'To ogłoszenie jest już zamknięte.';
@@ -154,7 +154,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     async deleteAccount() {
       const uid = await userId();
       // Photos first: the database function cannot reach Storage files.
-      for (const folder of ['reports', 'sightings', 'claims', 'chat']) {
+      for (const folder of ['reports', 'found', 'sightings', 'claims', 'chat']) {
         const { data: files } = await sb.storage.from('photos').list(`${uid}/${folder}`, { limit: 1000 });
         if (files?.length) await sb.storage.from('photos').remove(files.map((f) => `${uid}/${folder}/${f.name}`));
       }
@@ -199,6 +199,21 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
           behaviour: input.behaviour, photo_urls: photoUrls, last_seen_at: new Date(input.lastSeenAt).toISOString(),
           lat: input.location.lat, lng: input.location.lng, place_label: input.placeLabel, alert_radius_km: input.alertRadiusKm,
           reward: input.reward
+        }).select('id').single()
+      ) as Row;
+      const created = await this.getReport(row.id);
+      if (!created) throw new Error('Zgłoszenie zapisane, ale nie udało się go odczytać.');
+      return created;
+    },
+    async createFound(input: NewFoundInput) {
+      const uid = await userId();
+      const photoUrls = await Promise.all(input.photos.map((f) => upload(f, 'found')));
+      const at = roundLocation(input.location);
+      const row = check(
+        await sb.from('reports').insert({
+          owner_id: uid, kind: 'found', name: FOUND_TITLE[input.species], species: input.species, breed: input.breed,
+          description: input.description, behaviour: input.whereNow, photo_urls: photoUrls, last_seen_at: new Date(input.foundAt).toISOString(),
+          lat: at.lat, lng: at.lng, place_label: input.placeLabel, alert_radius_km: 1, reward: 0
         }).select('id').single()
       ) as Row;
       const created = await this.getReport(row.id);

@@ -7,6 +7,8 @@ import { useEffect, useState } from 'react';
  *  #/r/:id/mam   "Mam go!" — I have this animal
  *  #/czat/:id    chat about one "Mam go!" claim
  *  #/powiadomienia  notifications (bell)
+ *  #/znalezione       "Znalazłem": found animals looking for their owner (a list, no map)
+ *  #/znalezione/nowe  add a found animal
  *  #/new         new report
  *  #/me          my reports & settings
  *  #/prywatnosc  terms and privacy policy
@@ -18,6 +20,8 @@ export type Route =
   | { name: 'claim'; id: string }
   | { name: 'chat'; id: string }
   | { name: 'inbox' }
+  | { name: 'found' }
+  | { name: 'foundNew' }
   | { name: 'new' }
   | { name: 'me' }
   | { name: 'privacy' };
@@ -31,6 +35,7 @@ export function parse(hash: string): Route {
   }
   if (parts[0] === 'czat' && parts[1]) return { name: 'chat', id: parts[1] };
   if (parts[0] === 'powiadomienia') return { name: 'inbox' };
+  if (parts[0] === 'znalezione') return parts[1] === 'nowe' ? { name: 'foundNew' } : { name: 'found' };
   if (parts[0] === 'new') return { name: 'new' };
   if (parts[0] === 'me') return { name: 'me' };
   if (parts[0] === 'prywatnosc') return { name: 'privacy' };
@@ -44,6 +49,8 @@ export function href(route: Route): string {
     case 'claim': return `#/r/${route.id}/mam`;
     case 'chat': return `#/czat/${route.id}`;
     case 'inbox': return '#/powiadomienia';
+    case 'found': return '#/znalezione';
+    case 'foundNew': return '#/znalezione/nowe';
     case 'new': return '#/new';
     case 'me': return '#/me';
     case 'privacy': return '#/prywatnosc';

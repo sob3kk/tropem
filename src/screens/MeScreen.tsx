@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarCheck, ChevronRight, MessageCircle, Eye, FileText, LogOut, PawPrint, Plus, ShieldAlert, Trash2, Users } from 'lucide-react';
+import { CalendarCheck, ChevronRight, HeartHandshake, MessageCircle, Eye, FileText, LogOut, PawPrint, Plus, ShieldAlert, Trash2, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAccount, useClaims, useReports, useUserId } from '../lib/hooks';
 import { money, timeAgo } from '../lib/format';
@@ -24,8 +24,15 @@ function sightingsLabel(n: number): string {
   return `${n} ${few ? 'zgłoszenia' : 'zgłoszeń'} widzeń`;
 }
 
+const FOUND_STATUS: Record<ReportStatus, { label: string; cls: string }> = {
+  lost: { label: 'Szuka właściciela', cls: 'badge-reward' },
+  found: { label: 'Wrócił do domu', cls: 'badge-ok' },
+  closed: { label: 'Zdjęte z listy', cls: 'badge-neutral' }
+};
+
 function ReportRow({ report }: { report: Report }) {
-  const st = STATUS[report.status];
+  const found = report.kind === 'found';
+  const st = (found ? FOUND_STATUS : STATUS)[report.status];
   return (
     <li>
       <a className="list-row" href={`#/r/${report.id}`}>
@@ -39,10 +46,10 @@ function ReportRow({ report }: { report: Report }) {
             {report.rewardTotal > 0 && <span className="badge badge-neutral">{money(report.rewardTotal)}</span>}
           </div>
           <div className="row gap-4 xsmall muted" style={{ marginTop: 6 }}>
-            <Eye size={14} aria-hidden="true" />
+            {found ? <HeartHandshake size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
             <span className="ellipsis">
-              {sightingsLabel(report.sightingsCount)}
-              {report.lastSightingAt ? ` · ostatnie ${timeAgo(report.lastSightingAt)}` : ''}
+              {found ? `Znalezione · ${report.placeLabel}` : sightingsLabel(report.sightingsCount)}
+              {!found && report.lastSightingAt ? ` · ostatnie ${timeAgo(report.lastSightingAt)}` : ''}
             </span>
           </div>
         </div>
@@ -59,15 +66,15 @@ const CLAIM_STATUS: Record<Claim['status'], { label: string; cls: string }> = {
   blocked: { label: 'Zamknięta', cls: 'badge-neutral' }
 };
 
-/** "Mam go!" conversations: ones the user started and ones about the user's animals. */
+/** "Mam go!" and "To mój!" conversations: ones the user started and ones about the user's posts. */
 function ChatsSection({ claims, uid }: { claims: Claim[]; uid: string }) {
   if (!claims.length) return null;
   return (
     <section className="me-section" aria-labelledby="me-chats">
-      <h2 id="me-chats" className="section-title">Rozmowy „Mam go!”</h2>
+      <h2 id="me-chats" className="section-title">Rozmowy</h2>
       <ul className="me-list">
         {claims.map((c) => {
-          const owner = c.ownerId === uid;
+          const owner = c.authorId === uid;
           const st = owner && c.status === 'pending' ? { label: 'Nowe — odpowiedz', cls: 'badge-reward' } : CLAIM_STATUS[c.status];
           return (
             <li key={c.id}>
@@ -76,13 +83,13 @@ function ChatsSection({ claims, uid }: { claims: Claim[]; uid: string }) {
                   <img src={c.photoUrl} alt="" loading="lazy" />
                 </div>
                 <div className="grow" style={{ minWidth: 0 }}>
-                  <div className="strong ellipsis" style={{ fontSize: 17 }}>{owner ? c.finderName : c.ownerName} · {c.reportName}</div>
+                  <div className="strong ellipsis" style={{ fontSize: 17 }}>{owner ? c.claimantName : c.authorName} · {c.reportName}</div>
                   <div className="me-row-meta">
                     <span className={`badge ${st.cls}`}>{st.label}</span>
                   </div>
                   <div className="row gap-4 xsmall muted" style={{ marginTop: 6 }}>
                     <MessageCircle size={14} aria-hidden="true" />
-                    <span className="ellipsis">{owner ? 'Twoje ogłoszenie' : 'Twoje „Mam go!”'} · {timeAgo(c.lastMessageAt ?? c.createdAt)}</span>
+                    <span className="ellipsis">{owner ? 'Twoje ogłoszenie' : c.reportKind === 'found' ? 'Twoje „To mój!”' : 'Twoje „Mam go!”'} · {timeAgo(c.lastMessageAt ?? c.createdAt)}</span>
                   </div>
                 </div>
                 <ChevronRight size={20} className="me-row-chevron" aria-hidden="true" />
@@ -275,7 +282,7 @@ export function MeScreen() {
             </div>
             <div className="me-about-row">
               <span>Wersja</span>
-              <span className="muted">0.2.0</span>
+              <span className="muted">0.3.0</span>
             </div>
             <a className="me-about-row me-link" href="#/prywatnosc">
               <span className="row gap-8"><FileText size={18} aria-hidden="true" />Regulamin i prywatność</span>

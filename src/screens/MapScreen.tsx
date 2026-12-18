@@ -48,7 +48,9 @@ function centroid(reports: Report[]): LatLng | null {
 }
 
 export function MapScreen() {
-  const { data: reports, loading, error, reload } = useReports();
+  const { data: posts, loading, error, reload } = useReports();
+  // Found animals have their own list ("Znalezione"); the map shows lost ones.
+  const reports = useMemo(() => posts.filter((r) => r.kind === 'lost'), [posts]);
   const geo = useGeolocation();
   const toast = useToast();
 

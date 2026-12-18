@@ -7,6 +7,7 @@ Sąsiedzka sieć do szukania zaginionych zwierząt. Strona działa w przeglądar
 - zgłaszanie widzeń — na karcie zwierzaka powstaje ślad na mapie,
 - opcjonalna nagroda od właściciela (strona nie pośredniczy w płatnościach),
 - „Mam go!” — ktoś, kto ma zwierzę przy sobie, wysyła świeże zdjęcie; właściciel porównuje je i otwiera prywatny czat (tekst i zdjęcia) albo odpowiada „To nie mój zwierzak”,
+- „Znalezione” — lista zwierząt, które ktoś znalazł (bez mapy, tylko ulica i dzielnica), z filtrami Psy/Koty i „Blisko mnie”; właściciel klika „To mój!”, a znalazca decyduje i pisze pierwszy,
 - „Zgłoś / zablokuj” w rozmowie i powiadomienia pod dzwonkiem (bez e-maili),
 - przeglądanie bez konta, dodawanie po zalogowaniu przez Google lub Facebooka,
 - dane na żywo dla wszystkich użytkowników (Supabase) albo tryb demo w jednej przeglądarce.
@@ -63,8 +64,6 @@ Vite, React, TypeScript, Leaflet + OpenStreetMap, Supabase, vite-plugin-pwa.
 ## Dalsze kroki
 
 - powiadomienia push o zaginięciach w promieniu (Web Push działa na iOS 16.4+ dla aplikacji dodanych do ekranu początkowego),
-- czat właściciel–znalazca bez ujawniania numeru telefonu,
 - generator plakatu PDF z kodem QR,
-- dopasowanie „znalazłem zwierzaka” do zgłoszeń,
 - prawdziwy depozyt nagrody przez operatora płatności (wymaga umowy i działalności),
-- moderacja i zgłaszanie nadużyć.
+- panel moderacji.

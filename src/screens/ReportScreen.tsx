@@ -7,9 +7,10 @@ import { useClaims, useReport, useSightings, useUserId } from '../lib/hooks';
 import { ReportAbuse } from '../components/ReportAbuse';
 import { dateTime, money, timeAgo } from '../lib/format';
 import { back, navigate } from '../lib/router';
-import { CERTAINTY_LABEL, SPECIES_LABEL, type Claim, type LatLng, type Report, type ReportStatus, type Sighting } from '../lib/types';
+import { CERTAINTY_LABEL, SPECIES_LABEL, type Claim, type LatLng, type Report, type ReportKind, type ReportStatus, type Sighting } from '../lib/types';
 import './report.css';
 import './ClaimScreen.css';
+import { FoundView } from './FoundScreen';
 
 const DAY_MS = 86400000;
 
@@ -28,10 +29,12 @@ const STATUS: Record<ReportStatus, { label: string; cls: string }> = {
 };
 
 /* Share ----------------------------------------------------------------------- */
-async function shareReport(r: Report, toast: (m: string) => void) {
+export async function shareReport(r: Report, toast: (m: string) => void) {
   const url = location.href;
   const text =
-    r.status === 'lost'
+    r.kind === 'found'
+      ? `${r.name} — ${r.placeLabel}. To Twój? Zobacz w Tropem i kliknij „To mój!”.`
+      : r.status === 'lost'
       ? `Zaginął ${SPECIES_LABEL[r.species].toLowerCase()} ${r.name} — ${r.placeLabel}. Widziałeś? Zgłoś w Tropem.`
       : `${r.name} — zgłoszenie w Tropem.`;
   if (navigator.share) {
@@ -100,10 +103,12 @@ export function ReportScreen({ id }: { id: string }) {
     );
   }
 
+  if (report.kind === 'found') return <FoundView report={report} onChanged={reload} />;
+
   const r = report;
   const isOwner = uid !== null && uid === r.ownerId;
   const status = STATUS[r.status];
-  const myClaim = claims.data.find((c) => c.reportId === r.id && c.finderId === uid && (c.status === 'pending' || c.status === 'accepted'));
+  const myClaim = claims.data.find((c) => c.reportId === r.id && c.claimantId === uid && (c.status === 'pending' || c.status === 'accepted'));
 
   async function markFound() {
     if (!window.confirm(`Oznaczyć ${r.name} jako odnalezione? Zgłoszenie zniknie z listy zaginionych.`)) return;
@@ -193,7 +198,7 @@ export function ReportScreen({ id }: { id: string }) {
           </div>
         )}
 
-        {isOwner && <OwnerClaims claims={claims.data.filter((c) => c.reportId === r.id)} onPhoto={setViewer} />}
+        {isOwner && <OwnerClaims kind="lost" claims={claims.data.filter((c) => c.reportId === r.id)} onPhoto={setViewer} />}
 
         <Trail report={r} sightings={sightings.data} loading={sightings.loading} error={sightings.error} onRetry={sightings.reload} onPhoto={setViewer} />
       </div>
@@ -239,7 +244,7 @@ export function ReportScreen({ id }: { id: string }) {
 }
 
 /* Hero carousel --------------------------------------------------------------- */
-function Hero({ report }: { report: Report }) {
+export function Hero({ report }: { report: Report }) {
   const [index, setIndex] = useState(0);
   const photos = report.photoUrls;
 
@@ -299,28 +304,52 @@ function RewardCard({ report }: { report: Report }) {
 /* "Mam go!" claims, as the owner sees them ------------------------------------------ */
 const CLAIM_ORDER: Record<Claim['status'], number> = { pending: 0, accepted: 1, rejected: 2, blocked: 3 };
 
-function OwnerClaims({ claims, onPhoto }: { claims: Claim[]; onPhoto: (src: string) => void }) {
-  if (!claims.length) return null;
+/** Wording of the claims a post's author answers: "Mam go!" on a lost animal, "To mój!" on a found one. */
+const CLAIM_TEXT: Record<ReportKind, { title: string; intro: string; empty: string | null; first: string; reject: string; rejected: string; confirm: string }> = {
+  lost: {
+    title: 'Zgłoszenia „Mam go!”',
+    intro: 'Porównaj zdjęcie ze swoim zwierzakiem. Jeśli to on, napisz do tej osoby — dopiero wtedy będzie mogła Ci odpisać.',
+    empty: null,
+    first: 'Dzień dobry! To chyba mój zwierzak. Gdzie mogę po niego przyjechać?',
+    reject: 'To nie mój zwierzak',
+    rejected: 'To nie mój',
+    confirm: 'Na pewno to nie Twój zwierzak? Ta osoba dostanie powiadomienie i podziękowanie.'
+  },
+  found: {
+    title: 'Zgłoszenia „To mój!”',
+    intro: 'Porównaj zdjęcie ze zwierzakiem, którego znalazłeś(-aś). Jeśli się zgadza, napisz do tej osoby — dopiero wtedy będzie mogła Ci odpisać. Przed oddaniem zapytaj o znak szczególny, którego nie widać na zdjęciach.',
+    empty: 'Gdy ktoś rozpozna tego zwierzaka i kliknie „To mój!”, zobaczysz tu jego zdjęcie i zdecydujesz, czy z nim rozmawiać.',
+    first: 'Dzień dobry! Możliwe, że to Twój zwierzak. Opisz proszę jakiś znak szczególny, którego nie widać na zdjęciach — wtedy umówimy się na odbiór.',
+    reject: 'To nie ten zwierzak',
+    rejected: 'To nie ten',
+    confirm: 'Na pewno to nie ten zwierzak? Ta osoba dostanie powiadomienie.'
+  }
+};
+
+export function OwnerClaims({ kind, claims, onPhoto }: { kind: ReportKind; claims: Claim[]; onPhoto: (src: string) => void }) {
+  const t = CLAIM_TEXT[kind];
+  if (!claims.length && !t.empty) return null;
   const sorted = [...claims].sort((a, b) => CLAIM_ORDER[a.status] - CLAIM_ORDER[b.status] || b.createdAt.localeCompare(a.createdAt));
   return (
     <section className="section" aria-labelledby="oc-title">
-      <h2 id="oc-title" className="section-title">Zgłoszenia „Mam go!”</h2>
-      <p className="small muted" style={{ marginTop: -4 }}>
-        Porównaj zdjęcie ze swoim zwierzakiem. Jeśli to on, napisz do tej osoby — dopiero wtedy będzie mogła Ci odpisać.
-      </p>
-      <div className="oc-list">
-        {sorted.map((c) => (
-          <OwnerClaimCard key={c.id} claim={c} onPhoto={onPhoto} />
-        ))}
-      </div>
+      <h2 id="oc-title" className="section-title">{t.title}</h2>
+      <p className="small muted" style={{ marginTop: -4 }}>{claims.length ? t.intro : t.empty}</p>
+      {claims.length > 0 && (
+        <div className="oc-list">
+          {sorted.map((c) => (
+            <OwnerClaimCard key={c.id} kind={kind} claim={c} onPhoto={onPhoto} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }
 
-function OwnerClaimCard({ claim: c, onPhoto }: { claim: Claim; onPhoto: (src: string) => void }) {
+function OwnerClaimCard({ kind, claim: c, onPhoto }: { kind: ReportKind; claim: Claim; onPhoto: (src: string) => void }) {
+  const t = CLAIM_TEXT[kind];
   const toast = useToast();
   const [writing, setWriting] = useState(false);
-  const [text, setText] = useState('Dzień dobry! To chyba mój zwierzak. Gdzie mogę po niego przyjechać?');
+  const [text, setText] = useState(t.first);
   const [busy, setBusy] = useState(false);
   const [reporting, setReporting] = useState(false);
 
@@ -337,7 +366,7 @@ function OwnerClaimCard({ claim: c, onPhoto }: { claim: Claim; onPhoto: (src: st
   }
 
   async function reject() {
-    if (!window.confirm('Na pewno to nie Twój zwierzak? Ta osoba dostanie powiadomienie i podziękowanie.')) return;
+    if (!window.confirm(t.confirm)) return;
     setBusy(true);
     try {
       await api.rejectClaim(c.id);
@@ -351,19 +380,19 @@ function OwnerClaimCard({ claim: c, onPhoto }: { claim: Claim; onPhoto: (src: st
 
   const statusBadge =
     c.status === 'accepted' ? <span className="badge badge-ok">Rozmowa otwarta</span>
-    : c.status === 'rejected' ? <span className="badge badge-neutral">To nie mój</span>
+    : c.status === 'rejected' ? <span className="badge badge-neutral">{t.rejected}</span>
     : c.status === 'blocked' ? <span className="badge badge-neutral">Zablokowane</span>
     : <span className="badge badge-reward">Nowe</span>;
 
   return (
     <article className={'card oc-card' + (c.status === 'pending' ? ' is-new' : '')}>
       <div className="oc-top">
-        <button type="button" className="oc-photo" onClick={() => onPhoto(c.photoUrl)} aria-label={`Powiększ zdjęcie od ${c.finderName}`}>
+        <button type="button" className="oc-photo" onClick={() => onPhoto(c.photoUrl)} aria-label={`Powiększ zdjęcie od ${c.claimantName}`}>
           <img src={c.photoUrl} alt="" />
         </button>
         <div className="grow stack gap-4" style={{ minWidth: 0 }}>
           <div className="row gap-8">
-            <span className="strong grow ellipsis">{c.finderName}</span>
+            <span className="strong grow ellipsis">{c.claimantName}</span>
             {statusBadge}
           </div>
           <span className="xsmall muted">{timeAgo(c.createdAt)}</span>
@@ -378,13 +407,13 @@ function OwnerClaimCard({ claim: c, onPhoto }: { claim: Claim; onPhoto: (src: st
             Napisz do tej osoby
           </button>
           <button type="button" className="btn btn-secondary btn-sm" onClick={reject} disabled={busy}>
-            To nie mój zwierzak
+            {t.reject}
           </button>
         </div>
       )}
       {c.status === 'pending' && writing && (
         <div className="stack gap-8">
-          <textarea className="textarea" rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} aria-label={`Wiadomość do ${c.finderName}`} autoFocus />
+          <textarea className="textarea" rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} aria-label={`Wiadomość do ${c.claimantName}`} autoFocus />
           <div className="oc-actions">
             <button type="button" className="btn btn-primary btn-sm" onClick={accept} disabled={busy || !text.trim()}>
               {busy ? <Loader2 size={18} className="spin" aria-hidden="true" /> : <MessageCircle size={18} aria-hidden="true" />}
@@ -403,7 +432,7 @@ function OwnerClaimCard({ claim: c, onPhoto }: { claim: Claim; onPhoto: (src: st
       {(c.status === 'pending' || c.status === 'accepted') && (
         <button type="button" className="oc-link" onClick={() => setReporting(true)}>Zgłoś nadużycie</button>
       )}
-      {reporting && <ReportAbuse claimId={c.id} who={c.finderName} onClose={() => setReporting(false)} />}
+      {reporting && <ReportAbuse claimId={c.id} who={c.claimantName} onClose={() => setReporting(false)} />}
     </article>
   );
 }
