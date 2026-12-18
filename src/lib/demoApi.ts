@@ -277,7 +277,7 @@ const demoAuth: AuthApi = {
     return { userId: load().me, name: 'Ola Kowalska', email: 'ola@przyklad.pl', avatarUrl: null };
   },
   async providers() {
-    return { google: true, facebook: true };
+    return { google: true, facebook: true, guest: true };
   },
   async signIn() {
     await new Promise((r) => setTimeout(r, 300));

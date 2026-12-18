@@ -38,6 +38,8 @@ Klucz *anon* jest publiczny z założenia — dostęp do danych chronią reguły
 
 Bazę założoną starszą wersją `schema.sql` zaktualizuj plikami z [`supabase/migrations`](supabase/migrations) (po kolei, każdy raz).
 
+Tryb testowy bez konta: włącz w Supabase „Allow anonymous sign-ins” i uruchom część A pliku [`supabase/tryb-testowy.sql`](supabase/tryb-testowy.sql). Przed prawdziwym startem wyłącz przełącznik i uruchom część B.
+
 Moderator: po uruchomieniu `005` dodaj swoje konto w SQL Editor: `insert into public.admins (user_id) values ('<id z Authentication → Users>');`. Wtedy w zakładce „Moje” pojawi się „Moderacja zgłoszeń”.
 
 Cotygodniowy e-mail wysyła funkcja [`supabase/functions/checkin-email`](supabase/functions/checkin-email/index.ts) przez Resend. Potrzebuje własnej domeny — instrukcja jest na początku pliku. Bez niej pytanie pojawia się tylko pod dzwonkiem.

@@ -83,12 +83,13 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
   const listeners = new Set<() => void>();
   let channel: RealtimeChannel | null = null;
 
-  /** A signed-in Google/Facebook user. Old anonymous sessions from earlier versions do not count. */
+  /** The signed-in user. Guests (anonymous sessions) count only while test mode is switched on. */
   async function sessionUser() {
     const { data } = await sb.auth.getSession();
     const u = data.session?.user;
     if (!u) return null;
-    if (u.is_anonymous) {
+    if (u.is_anonymous && !(u.user_metadata ?? {}).tropem_guest) {
+      // Leftover anonymous session from the very first version.
       await sb.auth.signOut({ scope: 'local' });
       return null;
     }
@@ -123,7 +124,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
   const authListeners = new Set<() => void>();
   sb.auth.onAuthStateChange((event, session) => {
     if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
-    uidPromise = session && !session.user.is_anonymous ? Promise.resolve(session.user.id) : null;
+    uidPromise = session ? Promise.resolve(session.user.id) : null;
     // Defer: listeners call back into supabase, which must not happen inside this callback.
     setTimeout(() => {
       authListeners.forEach((l) => l());
@@ -147,12 +148,18 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       try {
         const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey } });
         const s = await res.json();
-        return { google: !!s.external?.google, facebook: !!s.external?.facebook };
+        return { google: !!s.external?.google, facebook: !!s.external?.facebook, guest: !!s.external?.anonymous_users };
       } catch {
-        return { google: false, facebook: false };
+        return { google: false, facebook: false, guest: false };
       }
     },
     async signIn(provider: Provider) {
+      if (provider === 'guest') {
+        const name = 'Gość ' + Math.floor(1000 + Math.random() * 9000);
+        const { error } = await sb.auth.signInAnonymously({ options: { data: { full_name: name, tropem_guest: true } } });
+        if (error) throw new Error('Nie udało się wejść bez konta: ' + error.message);
+        return;
+      }
       rememberReturn();
       const { error } = await sb.auth.signInWithOAuth({
         provider,

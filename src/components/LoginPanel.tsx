@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Loader2, PawPrint } from 'lucide-react';
+import { FlaskConical, Loader2, PawPrint } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAccount } from '../lib/hooks';
 import { back } from '../lib/router';
@@ -33,7 +33,7 @@ export function LoginPanel({ title, reason }: { title: string; reason: string })
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.auth.providers().then(setProviders).catch(() => setProviders({ google: false, facebook: false }));
+    api.auth.providers().then(setProviders).catch(() => setProviders({ google: false, facebook: false, guest: false }));
   }, []);
 
   async function signIn(p: Provider) {
@@ -49,7 +49,7 @@ export function LoginPanel({ title, reason }: { title: string; reason: string })
     }
   }
 
-  const none = providers && !providers.google && !providers.facebook;
+  const none = providers && !providers.google && !providers.facebook && !providers.guest;
 
   return (
     <div className="lp card">
@@ -78,6 +78,15 @@ export function LoginPanel({ title, reason }: { title: string; reason: string })
               {busy === 'facebook' ? <Loader2 size={20} className="spin" aria-hidden="true" /> : <FacebookLogo />}
               Kontynuuj z Facebookiem
             </button>
+          )}
+          {providers.guest && (
+            <>
+              <button type="button" className="btn btn-block btn-secondary" onClick={() => signIn('guest')} disabled={busy !== null}>
+                {busy === 'guest' ? <Loader2 size={20} className="spin" aria-hidden="true" /> : <FlaskConical size={20} aria-hidden="true" />}
+                Wejdź bez konta (testy)
+              </button>
+              <p className="lp-fine" style={{ marginTop: 0 }}>Tryb testowy: konto gościa działa tylko na tym urządzeniu i znika po wylogowaniu.</p>
+            </>
           )}
         </div>
       )}

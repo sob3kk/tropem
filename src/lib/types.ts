@@ -199,7 +199,8 @@ export interface NewClaimInput {
 /** A chat can be written in only while the claim is accepted and the animal is still being searched for. */
 export const chatOpen = (c: Pick<Claim, 'status' | 'reportStatus'>) => c.status === 'accepted' && c.reportStatus === 'lost';
 
-export type Provider = 'google' | 'facebook';
+/** 'guest' = test mode without an account (Supabase anonymous sign-in), shown only while it is switched on. */
+export type Provider = 'google' | 'facebook' | 'guest';
 
 export interface Account {
   userId: string;
