@@ -38,3 +38,7 @@
 .me-danger { background: var(--danger); color: #fff; }
 .me-delete { padding: 12px 0; }
 .me-link { color: var(--ink); text-decoration: none; }
+.me-badge-warn { background: #fff1cc; color: #7a4f00; }
+.me-banned { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); color: var(--ink); }
+.me-banned svg { color: var(--danger); }
+.me-admin { min-height: 64px; }

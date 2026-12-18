@@ -15,6 +15,8 @@ import { ChatScreen } from './screens/ChatScreen';
 import { InboxScreen } from './screens/InboxScreen';
 import { FoundListScreen } from './screens/FoundListScreen';
 import { NewFoundScreen } from './screens/NewFoundScreen';
+import { EditReportScreen } from './screens/EditReportScreen';
+import { ModerationScreen } from './screens/ModerationScreen';
 import { useNotifications } from './lib/hooks';
 
 /** Keeps one broken screen from blanking the whole app. */
@@ -58,6 +60,18 @@ function Screen({ route }: { route: Route }) {
       return (
         <RequireLogin key={route.id} screenTitle="Czat" title="Zaloguj się, żeby zobaczyć rozmowę" reason="Rozmowy widzą tylko ich uczestnicy.">
           <ChatScreen id={route.id} />
+        </RequireLogin>
+      );
+    case 'edit':
+      return (
+        <RequireLogin key={route.id} screenTitle="Edytuj ogłoszenie" title="Zaloguj się, żeby edytować" reason="Edytować może tylko osoba, która dodała ogłoszenie.">
+          <EditReportScreen id={route.id} />
+        </RequireLogin>
+      );
+    case 'admin':
+      return (
+        <RequireLogin screenTitle="Moderacja" title="Zaloguj się" reason="Ta strona jest tylko dla moderatorów.">
+          <ModerationScreen />
         </RequireLogin>
       );
     case 'inbox': return <InboxScreen />;

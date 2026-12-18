@@ -1,6 +1,6 @@
 import {
   NotSignedInError, chatOpen, type Api, type AppNotification, type AuthApi, type Claim, type ClaimStatus, type Message,
-  type NewClaimInput, type NewFoundInput, type NewReportInput, type NewSightingInput, type NotificationKind, type Report, type ReportKind, type ReportStatus, type Sighting, FOUND_TITLE, roundLocation
+  type NewClaimInput, type NewFoundInput, type AbuseTarget, type BannedUser, type EditReportInput, type ModItem, type NewReportInput, type NewSightingInput, type NotificationKind, type Report, type ReportKind, type ReportStatus, type Sighting, CHECKIN_AFTER_MS, FOUND_TITLE, roundLocation
 } from './types';
 import { blobToDataUrl, shrinkImage } from './image';
 
@@ -11,7 +11,24 @@ import { blobToDataUrl, shrinkImage } from './image';
 
 const KEY = 'tropem-demo-v2';
 
-type StoredReport = Omit<Report, 'sightingsCount' | 'lastSightingAt'>;
+type StoredReport = Omit<Report, 'sightingsCount' | 'lastSightingAt' | 'confirmedAt' | 'statusAt' | 'modHidden'> & {
+  confirmedAt?: string;
+  statusAt?: string;
+  modHidden?: boolean;
+  checkinSentAt?: string;
+};
+type StoredSighting = Omit<Sighting, 'hidden' | 'modHidden'> & { hidden?: boolean; modHidden?: boolean };
+interface StoredAbuse {
+  reporter: string;
+  /** Whose content or conversation was reported. */
+  reported?: string;
+  claimId?: string;
+  reportId?: string;
+  sightingId?: string;
+  reason: string;
+  at: string;
+  resolvedAt?: string;
+}
 interface StoredClaim {
   id: string;
   reportId: string;
@@ -25,19 +42,25 @@ type StoredNotification = AppNotification & { userId: string };
 interface Db {
   me: string;
   reports: StoredReport[];
-  sightings: Sighting[];
+  sightings: StoredSighting[];
   claims: StoredClaim[];
   messages: Message[];
   notifications: StoredNotification[];
   blocks: { blocker: string; blocked: string }[];
-  abuse: { reporter: string; claimId: string; reason: string; at: string }[];
+  abuse: StoredAbuse[];
   /** Set once the stage 3 example "Znalazłem" posts were added to older saved data. */
   foundSeeded?: boolean;
+  /** Accounts blocked from adding anything. */
+  banned?: { userId: string; at: string; reason: string; auto: boolean }[];
+  /** Set once the stage 4 example reports for the moderation page were added. */
+  modSeeded?: boolean;
 }
 
 /** Author of the example "Znalazłem" posts, and an owner who answers the user's own "Znalazłem" post. */
 const FOUND_AUTHOR = 'demo-found-author';
 const LOOKING_OWNER = 'demo-looking-owner';
+/** Posts the moderation examples. */
+const TROLL = 'demo-troll';
 
 const id = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
 const ago = (min: number) => new Date(Date.now() - min * 60000).toISOString();
@@ -71,7 +94,7 @@ function seed(): Db {
       kind: 'lost', status: 'lost', alertRadiusKm: 1, rewardTotal: 200
     }
   ];
-  const sightings: Sighting[] = [
+  const sightings: StoredSighting[] = [
     { id: id(), reportId: luna, userId: 'demo-a', createdAt: ago(180), seenAt: ago(185), location: { lat: 52.1985, lng: 21.0176 }, placeLabel: 'ul. Odyńca / Puławska', certainty: 'likely', note: 'Biegła wzdłuż Puławskiej na południe.', photoUrl: null },
     { id: id(), reportId: luna, userId: 'demo-b', createdAt: ago(40), seenAt: ago(42), location: { lat: 52.1978, lng: 21.0236 }, placeLabel: 'Park Dreszera, przy stawie', certainty: 'sure', note: 'Piła wodę przy stawie, uciekła na mój widok.', photoUrl: null },
     { id: id(), reportId: rex, userId: 'demo-c', createdAt: ago(600), seenAt: ago(610), location: { lat: 52.1871, lng: 21.0219 }, placeLabel: 'Pole Mokotowskie, wejście od Żwirki', certainty: 'unsure', note: '', photoUrl: null }
@@ -135,14 +158,78 @@ function load(): Db {
         db.foundSeeded = true;
         save(db);
       }
+      db.banned ??= [];
+      if (!db.modSeeded) {
+        seedModeration(db);
+        save(db);
+      }
+      if (createCheckins(db)) save(db);
       return db;
     }
   } catch {
     /* corrupt storage: reseed */
   }
   const db = seed();
+  db.banned = [];
+  seedModeration(db);
   save(db);
   return db;
+}
+
+/** Example abuse reports so the moderation page has something on it: a scam post hidden after 3 reports, and a sighting. */
+function seedModeration(db: Db) {
+  db.modSeeded = true;
+  const scam: StoredReport = {
+    id: id(), createdAt: ago(300), kind: 'lost', ownerId: TROLL, name: 'Pies', species: 'dog', breed: '',
+    description: 'Mam waszego psa. Przelej 300 zł na konto, to oddam. Inaczej go sprzedam.', behaviour: '', photoUrls: [],
+    lastSeenAt: ago(300), location: { lat: 52.215, lng: 21.02 }, placeLabel: 'ul. Wiejska, Śródmieście',
+    status: 'lost', alertRadiusKm: 1, rewardTotal: 0, modHidden: true
+  };
+  db.reports.push(scam);
+  for (const [who, reason] of [['demo-a', 'Żąda pieniędzy'], ['demo-b', 'Oszustwo'], ['demo-c', 'Żąda pieniędzy: chce przelewu z góry']])
+    db.abuse.push({ reporter: who, reported: TROLL, reportId: scam.id, reason, at: ago(200) });
+  const luna = db.reports.find((r) => r.name === 'Luna');
+  if (luna) {
+    const fake: StoredSighting = {
+      id: id(), reportId: luna.id, userId: TROLL, createdAt: ago(90), seenAt: ago(95), location: { lat: 52.199, lng: 21.0 },
+      placeLabel: 'ul. Wołoska, Mokotów', certainty: 'sure', note: 'hehe widziałem go w kosmosie', photoUrl: null
+    };
+    db.sightings.push(fake);
+    db.abuse.push({ reporter: 'demo-b', reported: TROLL, sightingId: fake.id, reason: 'Spam / żart', at: ago(80) });
+  }
+}
+
+/** Same rule as public.create_checkins(): ask once a week while a post is open. */
+function createCheckins(db: Db): boolean {
+  let changed = false;
+  const now = Date.now();
+  for (const r of db.reports) {
+    const confirmed = r.confirmedAt ?? r.createdAt;
+    if (r.status !== 'lost' || r.modHidden || now - new Date(confirmed).getTime() <= CHECKIN_AFTER_MS) continue;
+    if (r.checkinSentAt && r.checkinSentAt >= confirmed) continue;
+    r.checkinSentAt = new Date().toISOString();
+    pushNotification(db, r.ownerId, 'checkin', r.id, null, 'system');
+    changed = true;
+  }
+  return changed;
+}
+
+const isAdmin = (db: Db) => signedIn() && !!db.me; // In the demo, you are the moderator.
+const isBanned = (db: Db, uid: string) => !!db.banned?.some((b) => b.userId === uid);
+function assertCanAdd(db: Db) {
+  if (!signedIn()) throw new NotSignedInError();
+  if (isBanned(db, db.me)) throw new Error(BANNED_TEXT);
+}
+const BANNED_TEXT = 'Twoje konto jest zablokowane po zgłoszeniach innych osób. Moderator sprawdzi sprawę.';
+const visibleSighting = (db: Db, s: StoredSighting) =>
+  (!s.hidden && !s.modHidden) || s.userId === db.me || db.reports.find((r) => r.id === s.reportId)?.ownerId === db.me || isAdmin(db);
+const toSighting = (s: StoredSighting): Sighting => ({ ...s, hidden: !!s.hidden, modHidden: !!s.modHidden });
+
+/** 5 different people reporting one account block it until a moderator decides. */
+function autoModerate(db: Db, uid: string | undefined) {
+  if (!uid) return;
+  const people = new Set(db.abuse.filter((a) => a.reported === uid && !a.resolvedAt).map((a) => a.reporter));
+  if (people.size >= 5 && !isBanned(db, uid)) db.banned!.push({ userId: uid, at: new Date().toISOString(), reason: 'automatycznie: 5 zgłoszeń od różnych osób', auto: true });
 }
 
 function save(db: Db) {
@@ -153,14 +240,20 @@ const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
 function hydrate(db: Db, r: StoredReport): Report {
-  const sightings = db.sightings.filter((s) => s.reportId === r.id);
+  const sightings = db.sightings.filter((s) => s.reportId === r.id && !s.hidden && !s.modHidden);
   const last = sightings.map((s) => s.seenAt).sort().pop() || null;
+  const { checkinSentAt: _c, ...rest } = r;
   return {
-    ...r,
+    ...rest,
+    confirmedAt: r.confirmedAt ?? r.createdAt,
+    statusAt: r.statusAt ?? r.createdAt,
+    modHidden: !!r.modHidden,
     sightingsCount: sightings.length,
     lastSightingAt: last
   };
 }
+/** Posts hidden by moderation are seen only by their author and moderators. */
+const canSee = (db: Db, r: StoredReport) => !r.modHidden || r.ownerId === db.me || isAdmin(db);
 
 async function toDataUrl(file: File) {
   return blobToDataUrl(await shrinkImage(file, 900, 0.75));
@@ -217,7 +310,7 @@ const demoAuth: AuthApi = {
  * and a made-up finder sends a claim a few seconds after you add your own report. */
 const NEIGHBOUR = 'demo-neighbour';
 const FINDER = 'demo-finder';
-const NAMES: Record<string, string> = { [NEIGHBOUR]: 'Marek', [FINDER]: 'Kasia', [FOUND_AUTHOR]: 'Tomek', [LOOKING_OWNER]: 'Ania' };
+const NAMES: Record<string, string> = { [NEIGHBOUR]: 'Marek', [FINDER]: 'Kasia', [FOUND_AUTHOR]: 'Tomek', [LOOKING_OWNER]: 'Ania', [TROLL]: 'Krzysiek' };
 const nameOf = (db: Db, uid: string) => (uid === db.me ? 'Ola' : NAMES[uid] ?? 'Sąsiad');
 
 function hydrateClaim(db: Db, c: StoredClaim): Claim | null {
@@ -287,6 +380,8 @@ const FOUND_AUTHOR_REPLIES = [
   'Do zobaczenia!'
 ];
 
+const SIGHTING_LIMIT_TEXT = 'Możesz zgłosić najwyżej 5 widzeń na godzinę. Spróbuj trochę później.';
+
 /** A drawn "photo" for the made-up finder's claim (the demo has no real pictures). */
 const SAMPLE_PHOTO =
   'data:image/svg+xml;utf8,' +
@@ -321,19 +416,23 @@ export const demoApi: Api = {
   },
   async listReports() {
     const db = load();
-    return db.reports.map((r) => hydrate(db, r)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return db.reports.filter((r) => canSee(db, r)).map((r) => hydrate(db, r)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
   async getReport(reportId) {
     const db = load();
     const r = db.reports.find((x) => x.id === reportId);
-    return r ? hydrate(db, r) : null;
+    return r && canSee(db, r) ? hydrate(db, r) : null;
   },
   async listSightings(reportId) {
-    return load().sightings.filter((s) => s.reportId === reportId).sort((a, b) => b.seenAt.localeCompare(a.seenAt));
+    const db = load();
+    return db.sightings
+      .filter((s) => s.reportId === reportId && visibleSighting(db, s))
+      .map(toSighting)
+      .sort((a, b) => b.seenAt.localeCompare(a.seenAt));
   },
   async createReport(input: NewReportInput) {
-    if (!signedIn()) throw new NotSignedInError();
     const db = load();
+    assertCanAdd(db);
     const photoUrls = await Promise.all(input.photos.map(toDataUrl));
     const r: StoredReport = {
       id: id(), createdAt: new Date().toISOString(), kind: 'lost', ownerId: db.me, name: input.name, species: input.species,
@@ -348,8 +447,8 @@ export const demoApi: Api = {
     return hydrate(db, r);
   },
   async createFound(input: NewFoundInput) {
-    if (!signedIn()) throw new NotSignedInError();
     const db = load();
+    assertCanAdd(db);
     const photoUrls = await Promise.all(input.photos.map(toDataUrl));
     const r: StoredReport = {
       id: id(), createdAt: new Date().toISOString(), kind: 'found', ownerId: db.me, name: FOUND_TITLE[input.species], species: input.species,
@@ -364,10 +463,12 @@ export const demoApi: Api = {
     return hydrate(db, r);
   },
   async createSighting(input: NewSightingInput) {
-    if (!signedIn()) throw new NotSignedInError();
     const db = load();
+    assertCanAdd(db);
+    const hourAgo = new Date(Date.now() - 3600000).toISOString();
+    if (db.sightings.filter((x) => x.userId === db.me && x.createdAt > hourAgo).length >= 5) throw new Error(SIGHTING_LIMIT_TEXT);
     if (db.reports.find((x) => x.id === input.reportId)?.kind !== 'lost') throw new Error('Widzenia zgłasza się tylko dla zaginionych zwierząt.');
-    const s: Sighting = {
+    const s: StoredSighting = {
       id: id(), reportId: input.reportId, userId: db.me, createdAt: new Date().toISOString(),
       seenAt: new Date(input.seenAt).toISOString(), location: input.location, placeLabel: input.placeLabel,
       certainty: input.certainty, note: input.note, photoUrl: input.photo ? await toDataUrl(input.photo) : null
@@ -377,19 +478,170 @@ export const demoApi: Api = {
     if (owner) pushNotification(db, owner, 'sighting', s.reportId, null, db.me);
     save(db);
     notify();
-    return s;
+    return toSighting(s);
   },
   async setStatus(reportId, status: ReportStatus) {
     if (!signedIn()) throw new NotSignedInError();
     const db = load();
     const r = db.reports.find((x) => x.id === reportId);
-    if (r && r.ownerId === db.me) r.status = status;
+    if (r && r.ownerId === db.me && r.status !== status) {
+      r.status = status;
+      r.statusAt = new Date().toISOString();
+    }
     save(db);
     notify();
   },
-  async createClaim(input: NewClaimInput) {
+  async updateReport(reportId, input: EditReportInput) {
+    const db = load();
+    assertCanAdd(db);
+    const r = db.reports.find((x) => x.id === reportId);
+    if (!r || r.ownerId !== db.me) throw new Error('To nie Twoje ogłoszenie.');
+    const added = await Promise.all(input.newPhotos.map(toDataUrl));
+    r.photoUrls = [...input.keepPhotos.filter((u) => r.photoUrls.includes(u)), ...added].slice(0, r.kind === 'found' ? 3 : 5);
+    if (r.kind === 'lost') {
+      r.name = input.name;
+      r.rewardTotal = input.reward;
+      r.location = input.location;
+    } else r.location = roundLocation(input.location);
+    r.breed = input.breed;
+    r.description = input.description;
+    r.behaviour = input.behaviour;
+    r.placeLabel = input.placeLabel;
+    save(db);
+    notify();
+  },
+  async confirmReport(reportId) {
     if (!signedIn()) throw new NotSignedInError();
     const db = load();
+    const r = db.reports.find((x) => x.id === reportId);
+    if (!r || r.ownerId !== db.me) throw new Error('To nie Twoje ogłoszenie.');
+    r.confirmedAt = new Date().toISOString();
+    // The weekly question is answered.
+    for (const n of db.notifications) if (n.userId === db.me && n.kind === 'checkin' && n.reportId === r.id && !n.readAt) n.readAt = r.confirmedAt;
+    save(db);
+    notify();
+  },
+  async setSightingHidden(sightingId, hidden) {
+    if (!signedIn()) throw new NotSignedInError();
+    const db = load();
+    const s = db.sightings.find((x) => x.id === sightingId);
+    if (!s || db.reports.find((r) => r.id === s.reportId)?.ownerId !== db.me) throw new Error('To nie Twoje ogłoszenie.');
+    s.hidden = hidden;
+    save(db);
+    notify();
+  },
+  async reportContent(target, targetId, reason) {
+    const db = load();
+    assertCanAdd(db);
+    const author = target === 'report' ? db.reports.find((r) => r.id === targetId)?.ownerId : db.sightings.find((x) => x.id === targetId)?.userId;
+    if (!author) throw new Error('Nie znaleziono — mogło zostać usunięte.');
+    if (author === db.me) throw new Error('To Twoja treść.');
+    const key = target === 'report' ? 'reportId' : 'sightingId';
+    if (!db.abuse.some((a) => a.reporter === db.me && a[key] === targetId)) {
+      db.abuse.push({ reporter: db.me, reported: author, [key]: targetId, reason, at: new Date().toISOString() });
+    }
+    const open = new Set(db.abuse.filter((a) => a[key] === targetId && !a.resolvedAt).map((a) => a.reporter));
+    if (open.size >= 3) {
+      const item = target === 'report' ? db.reports.find((r) => r.id === targetId) : db.sightings.find((x) => x.id === targetId);
+      if (item) item.modHidden = true;
+    }
+    autoModerate(db, author);
+    save(db);
+    notify();
+  },
+  async amIBanned() {
+    if (!signedIn()) return false;
+    const db = load();
+    return isBanned(db, db.me);
+  },
+  async isAdmin() {
+    return isAdmin(load());
+  },
+  async moderationQueue() {
+    const db = load();
+    if (!isAdmin(db)) throw new Error('Ta strona jest tylko dla moderatorów.');
+    const groups = new Map<string, StoredAbuse[]>();
+    for (const a of db.abuse) {
+      if (a.resolvedAt) continue;
+      const k = a.reportId ? 'report:' + a.reportId : a.sightingId ? 'sighting:' + a.sightingId : 'claim:' + a.claimId;
+      groups.set(k, [...(groups.get(k) ?? []), a]);
+    }
+    const items: ModItem[] = [];
+    for (const [k, list] of groups) {
+      const [kind, tid] = k.split(':') as [AbuseTarget, string];
+      list.sort((a, b) => b.at.localeCompare(a.at));
+      let author = list[0].reported;
+      let reportId: string | null = null, title = '', body = '', photoUrl: string | null = null, hidden = false;
+      if (kind === 'report') {
+        const r = db.reports.find((x) => x.id === tid);
+        if (!r) continue;
+        reportId = r.id; title = r.name; body = r.description; photoUrl = r.photoUrls[0] ?? null; hidden = !!r.modHidden; author ??= r.ownerId;
+      } else if (kind === 'sighting') {
+        const x = db.sightings.find((y) => y.id === tid);
+        if (!x) continue;
+        reportId = x.reportId; title = 'Widzenie: ' + (db.reports.find((r) => r.id === x.reportId)?.name ?? ''); body = x.placeLabel + ' — ' + x.note;
+        photoUrl = x.photoUrl; hidden = !!x.modHidden; author ??= x.userId;
+      } else {
+        const c = db.claims.find((y) => y.id === tid);
+        if (!c) continue;
+        reportId = c.reportId; title = 'Rozmowa: ' + (db.reports.find((r) => r.id === c.reportId)?.name ?? '');
+        body = db.messages.filter((m) => m.claimId === c.id).slice(-5).reverse().map((m) => m.body).join(' / ');
+        photoUrl = c.photoUrl; hidden = c.status === 'blocked';
+        author ??= list[0].reporter === c.claimantId ? ownerOf(db, c) : c.claimantId;
+      }
+      const uid = author ?? '';
+      items.push({
+        targetKind: kind, targetId: tid, reportId, createdAt: list[0].at, reasons: list.map((a) => a.reason),
+        reporters: new Set(list.map((a) => a.reporter)).size, authorId: uid, authorName: nameOf(db, uid),
+        authorReports: new Set(db.abuse.filter((a) => a.reported === uid && !a.resolvedAt).map((a) => a.reporter)).size,
+        authorBanned: isBanned(db, uid), title, body, photoUrl, hidden
+      });
+    }
+    return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+  async moderate(target, targetId, action) {
+    const db = load();
+    if (!isAdmin(db)) throw new Error('Ta strona jest tylko dla moderatorów.');
+    const now = new Date().toISOString();
+    const key = target === 'report' ? 'reportId' : target === 'sighting' ? 'sightingId' : 'claimId';
+    for (const a of db.abuse) if (a[key] === targetId && !a.resolvedAt) a.resolvedAt = now;
+    if (target === 'report') {
+      if (action === 'keep') { const r = db.reports.find((x) => x.id === targetId); if (r) r.modHidden = false; }
+      else {
+        db.reports = db.reports.filter((x) => x.id !== targetId);
+        db.sightings = db.sightings.filter((x) => x.reportId !== targetId);
+      }
+    } else if (target === 'sighting') {
+      if (action === 'keep') { const x = db.sightings.find((y) => y.id === targetId); if (x) x.modHidden = false; }
+      else db.sightings = db.sightings.filter((y) => y.id !== targetId);
+    } else if (action === 'remove') {
+      const c = db.claims.find((y) => y.id === targetId);
+      if (c) c.status = 'blocked';
+    }
+    save(db);
+    notify();
+  },
+  async setBanned(userId, banned) {
+    const db = load();
+    if (!isAdmin(db)) throw new Error('Ta strona jest tylko dla moderatorów.');
+    if (banned) {
+      if (!isBanned(db, userId)) db.banned!.push({ userId, at: new Date().toISOString(), reason: 'przez moderatora', auto: false });
+    } else {
+      db.banned = db.banned!.filter((b) => b.userId !== userId);
+      const now = new Date().toISOString();
+      for (const a of db.abuse) if (a.reported === userId && !a.resolvedAt) a.resolvedAt = now;
+    }
+    save(db);
+    notify();
+  },
+  async listBanned(): Promise<BannedUser[]> {
+    const db = load();
+    if (!isAdmin(db)) throw new Error('Ta strona jest tylko dla moderatorów.');
+    return db.banned!.map((b) => ({ userId: b.userId, name: nameOf(db, b.userId), createdAt: b.at, reason: b.reason, auto: b.auto }));
+  },
+  async createClaim(input: NewClaimInput) {
+    const db = load();
+    assertCanAdd(db);
     const r = db.reports.find((x) => x.id === input.reportId);
     if (!r || r.status !== 'lost') throw new Error('To ogłoszenie jest już zamknięte.');
     if (r.ownerId === db.me) throw new Error('To Twoje ogłoszenie.');
@@ -496,11 +748,13 @@ export const demoApi: Api = {
     const c = db.claims.find((x) => x.id === claimId);
     const owner = c && ownerOf(db, c);
     if (!c || (c.claimantId !== db.me && owner !== db.me)) throw new Error('Nie masz dostępu do tej rozmowy.');
-    db.abuse.push({ reporter: db.me, claimId, reason, at: new Date().toISOString() });
+    const other = c.claimantId === db.me ? owner! : c.claimantId;
+    db.abuse.push({ reporter: db.me, reported: other, claimId, reason, at: new Date().toISOString() });
     if (block) {
-      db.blocks.push({ blocker: db.me, blocked: c.claimantId === db.me ? owner! : c.claimantId });
+      db.blocks.push({ blocker: db.me, blocked: other });
       c.status = 'blocked';
     }
+    autoModerate(db, other);
     save(db);
     notify();
   },

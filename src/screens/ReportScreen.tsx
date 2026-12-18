@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, CircleCheck, Clock, Eye, Hand, HandCoins, Loader2, MapPin, MessageCircle, RotateCw, Share, ShieldAlert, X } from 'lucide-react';
+import { CalendarCheck, ChevronLeft, CircleCheck, Clock, EyeOff, Eye, Flag, Hand, HandCoins, Loader2, MapPin, MessageCircle, Pencil, RotateCw, Share, ShieldAlert, X } from 'lucide-react';
 import { MapView, type MapMarker } from '../components/MapView';
 import { EmptyState, Skeleton, SpeciesIcon, TopBar, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -7,7 +7,7 @@ import { useClaims, useReport, useSightings, useUserId } from '../lib/hooks';
 import { ReportAbuse } from '../components/ReportAbuse';
 import { dateTime, money, timeAgo } from '../lib/format';
 import { back, navigate } from '../lib/router';
-import { CERTAINTY_LABEL, SPECIES_LABEL, type Claim, type LatLng, type Report, type ReportKind, type ReportStatus, type Sighting } from '../lib/types';
+import { CERTAINTY_LABEL, SPECIES_LABEL, checkinDue, isStale, type Claim, type LatLng, type Report, type ReportKind, type ReportStatus, type Sighting } from '../lib/types';
 import './report.css';
 import './ClaimScreen.css';
 import { FoundView } from './FoundScreen';
@@ -134,9 +134,7 @@ export function ReportScreen({ id }: { id: string }) {
           <div className="rs-bar-title" aria-hidden={!scrolled}>
             {r.name}
           </div>
-          <button type="button" className="icon-btn" aria-label="Udostępnij" onClick={() => shareReport(r, toast)}>
-            <Share size={20} aria-hidden="true" />
-          </button>
+          <BarActions report={r} isOwner={isOwner} onShare={() => shareReport(r, toast)} />
         </div>
       </div>
 
@@ -169,6 +167,8 @@ export function ReportScreen({ id }: { id: string }) {
           </div>
         </header>
 
+        {isOwner && <OwnerStatusBanner report={r} onChanged={reload} />}
+
         {r.status === 'found' && (
           <div className="banner rs-found" role="status">
             <CircleCheck size={20} aria-hidden="true" style={{ flex: 'none' }} />
@@ -200,7 +200,18 @@ export function ReportScreen({ id }: { id: string }) {
 
         {isOwner && <OwnerClaims kind="lost" claims={claims.data.filter((c) => c.reportId === r.id)} onPhoto={setViewer} />}
 
-        <Trail report={r} sightings={sightings.data} loading={sightings.loading} error={sightings.error} onRetry={sightings.reload} onPhoto={setViewer} />
+        <Trail
+          report={r}
+          sightings={sightings.data}
+          loading={sightings.loading}
+          error={sightings.error}
+          onRetry={sightings.reload}
+          onPhoto={setViewer}
+          isOwner={isOwner}
+          uid={uid}
+        />
+
+        {!isOwner && <ReportContentLink kind="report" id={r.id} label="Zgłoś nadużycie — fałszywe lub obraźliwe ogłoszenie" />}
       </div>
 
       {r.status === 'lost' && (
@@ -439,7 +450,7 @@ function OwnerClaimCard({ kind, claim: c, onPhoto }: { kind: ReportKind; claim: 
 
 /* Sighting trail -------------------------------------------------------------- */
 function Trail({
-  report, sightings, loading, error, onRetry, onPhoto
+  report, sightings, loading, error, onRetry, onPhoto, isOwner, uid
 }: {
   report: Report;
   sightings: Sighting[];
@@ -447,10 +458,26 @@ function Trail({
   error: string | null;
   onRetry: () => void;
   onPhoto: (src: string) => void;
+  isOwner: boolean;
+  uid: string | null;
 }) {
   const now = Date.now();
-  const sorted = useMemo(() => [...sightings].sort((a, b) => new Date(b.seenAt).getTime() - new Date(a.seenAt).getTime()), [sightings]);
+  const toast = useToast();
+  const [reportingId, setReportingId] = useState<string | null>(null);
+  const all = useMemo(() => [...sightings].sort((a, b) => new Date(b.seenAt).getTime() - new Date(a.seenAt).getTime()), [sightings]);
+  // Hidden sightings stay in the owner's list (greyed) but are left off the map.
+  const sorted = useMemo(() => all.filter((s) => !s.hidden && !s.modHidden), [all]);
   const latestId = sorted[0]?.id;
+
+  async function toggleHidden(s: Sighting) {
+    try {
+      await api.setSightingHidden(s.id, !s.hidden);
+      toast(s.hidden ? 'Widzenie znów jest widoczne' : 'Widzenie ukryte — inni go nie zobaczą');
+      onRetry();
+    } catch (e) {
+      toast((e as Error).message || 'Nie udało się zmienić.');
+    }
+  }
 
   const markers = useMemo<MapMarker[]>(() => {
     const list: MapMarker[] = [
@@ -480,9 +507,9 @@ function Trail({
     <section className="section">
       <div className="row gap-8">
         <h2 className="section-title grow">Ślad widzeń</h2>
-        {!loading && sightings.length > 0 && (
+        {!loading && sorted.length > 0 && (
           <span className="muted small">
-            {sightings.length} {plural(sightings.length, 'zgłoszenie', 'zgłoszenia', 'zgłoszeń')}
+            {sorted.length} {plural(sorted.length, 'zgłoszenie', 'zgłoszenia', 'zgłoszeń')}
           </span>
         )}
       </div>
@@ -514,15 +541,16 @@ function Trail({
         </div>
       ) : (
         <ol className="rs-timeline">
-          {sorted.length === 0 && (
+          {all.length === 0 && (
             <li className="rs-tl-empty muted small">
               Nikt jeszcze nie zgłosił widzenia. Jeśli widziałeś to zwierzę, daj znać — każda informacja zawęża poszukiwania.
             </li>
           )}
-          {sorted.map((s) => {
+          {all.map((s) => {
             const old = now - new Date(s.seenAt).getTime() > DAY_MS;
+            const off = s.hidden || s.modHidden;
             return (
-              <li key={s.id} className={'rs-tl-item' + (old ? ' old' : '') + (s.id === latestId ? ' latest' : '')}>
+              <li key={s.id} className={'rs-tl-item' + (old || off ? ' old' : '') + (s.id === latestId ? ' latest' : '') + (off ? ' is-hidden' : '')}>
                 <span className="rs-tl-dot" aria-hidden="true" />
                 <div className="rs-tl-body">
                   <div className="row gap-8" style={{ alignItems: 'flex-start' }}>
@@ -540,6 +568,23 @@ function Trail({
                       <img src={s.photoUrl} alt="" loading="lazy" />
                     </button>
                   )}
+                  {off && (
+                    <span className="xsmall muted rs-tl-hidden">
+                      <EyeOff size={13} aria-hidden="true" />
+                      {s.modHidden ? 'Ukryte po zgłoszeniach — czeka na moderatora' : isOwner ? 'Ukryte — inni go nie widzą' : 'Właściciel ukrył to widzenie'}
+                    </span>
+                  )}
+                  {isOwner && !s.modHidden ? (
+                    <button type="button" className="oc-link rs-tl-action" onClick={() => toggleHidden(s)}>
+                      {s.hidden ? 'Pokaż innym' : 'Ukryj to widzenie'}
+                    </button>
+                  ) : (
+                    !isOwner && uid !== s.userId && !off && (
+                      <button type="button" className="oc-link rs-tl-action" onClick={() => setReportingId(s.id)}>
+                        Zgłoś
+                      </button>
+                    )
+                  )}
                 </div>
               </li>
             );
@@ -555,7 +600,99 @@ function Trail({
           </li>
         </ol>
       )}
+      {reportingId && <ReportAbuse content={{ kind: 'sighting', id: reportingId }} who="Autor widzenia" onClose={() => setReportingId(null)} />}
     </section>
+  );
+}
+
+/* Owner's tools ---------------------------------------------------------------- */
+export function BarActions({ report, isOwner, onShare }: { report: Report; isOwner: boolean; onShare: () => void }) {
+  return (
+    <div className="row gap-8">
+      {isOwner && (
+        <a className="icon-btn" href={`#/r/${report.id}/edytuj`} aria-label="Edytuj ogłoszenie">
+          <Pencil size={19} aria-hidden="true" />
+        </a>
+      )}
+      <button type="button" className="icon-btn" aria-label="Udostępnij" onClick={onShare}>
+        <Share size={20} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+/** The weekly "Dalej szukasz?" question, and why the post may be hidden. Shown to the author only. */
+export function OwnerStatusBanner({ report: r, onChanged }: { report: Report; onChanged: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (r.status !== 'lost') return null;
+  const found = r.kind === 'found';
+
+  if (r.modHidden) {
+    return (
+      <div className="banner rs-check is-warn" role="status">
+        <EyeOff size={20} aria-hidden="true" style={{ flex: 'none' }} />
+        <div className="stack gap-4">
+          <strong>Ogłoszenie jest ukryte</strong>
+          <span>Kilka osób je zgłosiło. Widzisz je tylko Ty, dopóki moderator go nie sprawdzi.</span>
+        </div>
+      </div>
+    );
+  }
+  const stale = isStale(r);
+  if (!stale && !checkinDue(r)) return null;
+
+  async function run(action: () => Promise<void>, msg: string) {
+    setBusy(true);
+    try {
+      await action();
+      toast(msg);
+      onChanged();
+    } catch (e) {
+      toast((e as Error).message || 'Nie udało się. Spróbuj ponownie.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={'banner rs-check' + (stale ? ' is-warn' : '')} role="status">
+      <CalendarCheck size={20} aria-hidden="true" style={{ flex: 'none' }} />
+      <div className="stack gap-8 grow">
+        <div className="stack gap-4">
+          <strong>
+            {stale ? 'Ogłoszenie jest ukryte z mapy i listy' : found ? 'Czy zwierzak dalej czeka na właściciela?' : `Czy dalej szukasz: ${r.name}?`}
+          </strong>
+          <span>
+            {stale
+              ? 'Przez 3 dni nie było odpowiedzi na pytanie, czy ogłoszenie jest aktualne. Przywróć je, jeśli nadal szukasz.'
+              : 'Potwierdź raz w tygodniu, że ogłoszenie jest aktualne. Bez odpowiedzi w ciągu 3 dni ukryjemy je z mapy i listy.'}
+          </span>
+        </div>
+        <div className="row gap-8" style={{ flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => run(() => api.confirmReport(r.id), stale ? 'Ogłoszenie przywrócone' : 'Dziękujemy — ogłoszenie jest aktualne')}>
+            {stale ? 'Przywróć — dalej szukam' : found ? 'Dalej czeka' : 'Dalej szukam'}
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => run(() => api.setStatus(r.id, 'found'), 'Wspaniale! Ogłoszenie zamknięte.')}>
+            {found ? 'Wrócił do domu' : 'Znalazł się!'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Small "Zgłoś nadużycie" link under a post that is not yours. */
+export function ReportContentLink({ kind, id, label }: { kind: 'report' | 'sighting'; id: string; label: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="oc-link rs-abuse-link" onClick={() => setOpen(true)}>
+        <Flag size={14} aria-hidden="true" />
+        {label}
+      </button>
+      {open && <ReportAbuse content={{ kind, id }} who="Autor" onClose={() => setOpen(false)} />}
+    </>
   );
 }
 

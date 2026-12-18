@@ -32,6 +32,12 @@ export interface Report {
   rewardTotal: number;
   sightingsCount: number;
   lastSightingAt: string | null;
+  /** The author last said "Dalej szukam" (or created the post). */
+  confirmedAt: string;
+  /** When the status last changed. */
+  statusAt: string;
+  /** Hidden by moderation: only the author and moderators see it. */
+  modHidden: boolean;
 }
 
 export interface Sighting {
@@ -45,6 +51,10 @@ export interface Sighting {
   certainty: Certainty;
   note: string;
   photoUrl: string | null;
+  /** The animal's owner hid it from others. */
+  hidden: boolean;
+  /** Hidden by moderation. */
+  modHidden: boolean;
 }
 
 export interface NewReportInput {
@@ -107,7 +117,7 @@ export interface Message {
   photoUrl: string | null;
 }
 
-export type NotificationKind = 'claim' | 'claim_accepted' | 'claim_rejected' | 'message' | 'sighting';
+export type NotificationKind = 'claim' | 'claim_accepted' | 'claim_rejected' | 'message' | 'sighting' | 'checkin';
 
 export interface AppNotification {
   id: string;
@@ -131,6 +141,53 @@ export interface NewFoundInput {
   foundAt: string;
   location: LatLng;
   placeLabel: string;
+}
+
+/** Changes to a post. Fields that do not apply to its kind are ignored (name and reward only for lost animals). */
+export interface EditReportInput {
+  name: string;
+  breed: string;
+  description: string;
+  /** Lost: how to behave. Found: where the animal is now. */
+  behaviour: string;
+  reward: number;
+  location: LatLng;
+  placeLabel: string;
+  /** Photos already in the post that stay, in order. */
+  keepPhotos: string[];
+  newPhotos: File[];
+}
+
+/** Something a person can report to moderators. */
+export type AbuseTarget = 'report' | 'sighting' | 'claim';
+
+/** One reported thing on the moderation page. */
+export interface ModItem {
+  targetKind: AbuseTarget;
+  targetId: string;
+  /** The post to open for context. */
+  reportId: string | null;
+  createdAt: string;
+  reasons: string[];
+  reporters: number;
+  authorId: string;
+  authorName: string;
+  /** Distinct people with open reports against the author. */
+  authorReports: number;
+  authorBanned: boolean;
+  title: string;
+  body: string;
+  photoUrl: string | null;
+  /** Already hidden (automatically or by a moderator); for a chat: closed. */
+  hidden: boolean;
+}
+
+export interface BannedUser {
+  userId: string;
+  name: string;
+  createdAt: string;
+  reason: string;
+  auto: boolean;
 }
 
 export interface NewClaimInput {
@@ -188,6 +245,23 @@ export interface Api {
   createFound(input: NewFoundInput): Promise<Report>;
   createSighting(input: NewSightingInput): Promise<Sighting>;
   setStatus(reportId: string, status: ReportStatus): Promise<void>;
+  updateReport(reportId: string, input: EditReportInput): Promise<void>;
+  /** "Dalej szukam": answers the weekly question, and brings back a post hidden for want of an answer. */
+  confirmReport(reportId: string): Promise<void>;
+  /** The animal's owner hides or shows a sighting. */
+  setSightingHidden(sightingId: string, hidden: boolean): Promise<void>;
+  /** "Zgłoś nadużycie" on a post or a sighting. 3 reports hide it until a moderator decides. */
+  reportContent(target: 'report' | 'sighting', id: string, reason: string): Promise<void>;
+  /** Whether the signed-in account is blocked from adding anything. */
+  amIBanned(): Promise<boolean>;
+
+  /* Moderation (only for moderators) ------------------------------------- */
+  isAdmin(): Promise<boolean>;
+  moderationQueue(): Promise<ModItem[]>;
+  /** keep: show again and close the reports. remove: delete the post or sighting, close the chat. */
+  moderate(target: AbuseTarget, id: string, action: 'keep' | 'remove'): Promise<void>;
+  setBanned(userId: string, banned: boolean): Promise<void>;
+  listBanned(): Promise<BannedUser[]>;
 
   /* "Mam go!" and chat ---------------------------------------------------- */
   createClaim(input: NewClaimInput): Promise<Claim>;
@@ -218,3 +292,17 @@ export const FOUND_TITLE: Record<Species, string> = { dog: 'Znaleziony pies', ca
 
 /** Where a found animal was picked up is kept only to about 100 m: the list shows the street, never the exact spot. */
 export const roundLocation = (p: LatLng): LatLng => ({ lat: Math.round(p.lat * 1000) / 1000, lng: Math.round(p.lng * 1000) / 1000 });
+
+const DAY = 86400000;
+/** The weekly question comes 7 days after the last "Dalej szukam"; 3 days without an answer hide the post. */
+export const CHECKIN_AFTER_MS = 7 * DAY;
+export const HIDE_AFTER_MS = 10 * DAY;
+/** A found animal stays on the map this long, with a "Wrócił do domu!" badge. */
+export const FOUND_ON_MAP_MS = 12 * 3600000;
+
+const openFor = (r: Pick<Report, 'status' | 'confirmedAt'>, now: number) => (r.status === 'lost' ? now - new Date(r.confirmedAt).getTime() : 0);
+export const checkinDue = (r: Pick<Report, 'status' | 'confirmedAt'>, now = Date.now()) => openFor(r, now) > CHECKIN_AFTER_MS;
+/** Not confirmed for 10 days: hidden from the map and the list until the author restores it. */
+export const isStale = (r: Pick<Report, 'status' | 'confirmedAt'>, now = Date.now()) => openFor(r, now) > HIDE_AFTER_MS;
+/** Shown on the map or the "Znalezione" list. */
+export const isListed = (r: Report, now = Date.now()) => r.status === 'lost' && !r.modHidden && !isStale(r, now);

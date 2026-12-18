@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { CalendarCheck, ChevronRight, HeartHandshake, MessageCircle, Eye, FileText, LogOut, PawPrint, Plus, ShieldAlert, Trash2, Users } from 'lucide-react';
+import { CalendarCheck, ChevronRight, Gavel, HeartHandshake, MessageCircle, Eye, FileText, LogOut, PawPrint, Plus, ShieldAlert, Trash2, Users } from 'lucide-react';
 import { api } from '../lib/api';
-import { useAccount, useClaims, useReports, useUserId } from '../lib/hooks';
+import { useAccount, useAmIBanned, useClaims, useIsAdmin, useReports, useUserId } from '../lib/hooks';
 import { money, timeAgo } from '../lib/format';
-import type { Account, Claim, Report, ReportStatus } from '../lib/types';
+import { checkinDue, isStale, type Account, type Claim, type Report, type ReportStatus } from '../lib/types';
 import { PetAvatar, Skeleton, useToast } from '../components/ui';
 import { LoginPanel } from '../components/LoginPanel';
 import './MeScreen.css';
@@ -44,6 +44,9 @@ function ReportRow({ report }: { report: Report }) {
           <div className="me-row-meta">
             <span className={`badge ${st.cls}`}>{st.label}</span>
             {report.rewardTotal > 0 && <span className="badge badge-neutral">{money(report.rewardTotal)}</span>}
+            {report.status === 'lost' && report.modHidden && <span className="badge me-badge-warn">Ukryte po zgłoszeniach</span>}
+            {report.status === 'lost' && !report.modHidden && isStale(report) && <span className="badge me-badge-warn">Ukryte — przywróć</span>}
+            {report.status === 'lost' && !report.modHidden && !isStale(report) && checkinDue(report) && <span className="badge me-badge-warn">Potwierdź, że szukasz</span>}
           </div>
           <div className="row gap-4 xsmall muted" style={{ marginTop: 6 }}>
             {found ? <HeartHandshake size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
@@ -166,6 +169,8 @@ function AccountSection({ account }: { account: Account }) {
 export function MeScreen() {
   const account = useAccount();
   const uid = useUserId();
+  const admin = useIsAdmin();
+  const banned = useAmIBanned();
   const { data: reports, loading, error } = useReports();
   const claims = useClaims();
 
@@ -200,6 +205,24 @@ export function MeScreen() {
       </header>
 
       <div className="me-body">
+        {banned.data && (
+          <div className="banner me-banned" role="alert">
+            <ShieldAlert size={20} aria-hidden="true" style={{ flex: 'none' }} />
+            <div className="stack gap-4">
+              <strong>Twoje konto jest zablokowane</strong>
+              <span>Po zgłoszeniach innych osób nie możesz na razie nic dodawać ani pisać. Moderator sprawdzi sprawę. Przeglądanie i usuwanie swoich danych działa.</span>
+            </div>
+          </div>
+        )}
+
+        {admin.data && (
+          <a className="list-row me-admin" href="#/moderacja">
+            <span className="me-empty-icon" style={{ margin: 0, width: 44, height: 44 }}><Gavel size={22} aria-hidden="true" /></span>
+            <span className="grow strong">Moderacja zgłoszeń</span>
+            <ChevronRight size={20} className="me-row-chevron" aria-hidden="true" />
+          </a>
+        )}
+
         {/* My reports ------------------------------------------------------ */}
         <section className="me-section" aria-labelledby="me-reports">
           <div className="me-section-head">
@@ -282,7 +305,7 @@ export function MeScreen() {
             </div>
             <div className="me-about-row">
               <span>Wersja</span>
-              <span className="muted">0.3.0</span>
+              <span className="muted">0.4.0</span>
             </div>
             <a className="me-about-row me-link" href="#/prywatnosc">
               <span className="row gap-8"><FileText size={18} aria-hidden="true" />Regulamin i prywatność</span>

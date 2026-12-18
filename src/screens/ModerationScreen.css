@@ -1,0 +1,15 @@
+.mod-body { padding-top: 12px; padding-bottom: 24px; }
+.mod-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.mod-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+.mod-content { display: flex; gap: 12px; align-items: flex-start; }
+.mod-photo { flex: none; width: 72px; height: 72px; object-fit: cover; border-radius: 12px; }
+.mod-body-text { color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.mod-reasons { list-style: none; margin: 0; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--ink-2); }
+.mod-author { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mod-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mod-danger { background: var(--danger); color: #fff; }
+.mod-danger-outline { background: var(--surface); color: var(--danger); box-shadow: inset 0 0 0 1.5px var(--danger); }
+.mod-badge-hidden { background: color-mix(in srgb, var(--danger) 14%, var(--surface)); color: var(--danger); }
+.mod-banned { list-style: none; margin: 0; padding: 4px 16px; }
+.mod-banned-row { display: flex; align-items: center; gap: 12px; min-height: 60px; }
+.mod-banned-row + .mod-banned-row { border-top: 1px solid var(--line); }

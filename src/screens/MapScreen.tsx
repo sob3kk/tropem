@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import { DEFAULT_CENTER, useGeolocation, useReports } from '../lib/hooks';
 import { distanceKm, distanceLabel, money, timeAgo } from '../lib/format';
 import { navigate } from '../lib/router';
-import { SPECIES_LABEL, type LatLng, type Report } from '../lib/types';
+import { SPECIES_LABEL, type LatLng, type Report, FOUND_ON_MAP_MS, isListed } from '../lib/types';
 import './map.css';
 
 type Filter = 'all' | 'dog' | 'cat';
@@ -19,7 +19,6 @@ const FILTERS: { value: Filter; label: string }[] = [
 
 /** Visible height of the collapsed sheet, in px. */
 const PEEK = 212;
-const FOUND_VISIBLE_MS = 3 * 86400000;
 
 /** Polish plural: 1 → one, 2–4 (not 12–14) → few, otherwise many. */
 function plural(n: number, one: string, few: string, many: string) {
@@ -37,8 +36,9 @@ function pinHtml(r: Report, selected: boolean): string {
     ? `<img src="${escapeHtml(photo)}" alt="" />`
     : escapeHtml((r.name.trim()[0] ?? '?').toUpperCase());
   const reward = r.status === 'lost' && r.rewardTotal > 0 ? `<div class="pin-reward">${escapeHtml(money(r.rewardTotal))}</div>` : '';
+  const home = r.status === 'found' ? '<div class="pin-home">Wrócił do domu!</div>' : '';
   const cls = ['pin', r.status === 'found' ? 'found' : '', selected ? 'selected' : ''].filter(Boolean).join(' ');
-  return `<div class="${cls}"><div class="pin-avatar">${inner}</div>${reward}</div>`;
+  return `<div class="${cls}"><div class="pin-avatar">${inner}</div>${reward}${home}</div>`;
 }
 
 function centroid(reports: Report[]): LatLng | null {
@@ -83,11 +83,13 @@ export function MapScreen() {
   }, [geo.position, flyTo]);
 
   const now = Date.now();
-  const lost = useMemo(() => reports.filter((r) => r.status === 'lost'), [reports]);
+  // Open, confirmed in the last 10 days, not hidden by moderation.
+  const lost = useMemo(() => reports.filter((r) => isListed(r, now)), [reports]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Found animals stay for 12 h after they came home, with a "Wrócił do domu!" badge.
   const onMap = useMemo(
     () =>
       reports.filter(
-        (r) => r.status === 'lost' || (r.status === 'found' && now - new Date(lastSeen(r)).getTime() < FOUND_VISIBLE_MS)
+        (r) => isListed(r, now) || (r.status === 'found' && !r.modHidden && now - new Date(r.statusAt).getTime() < FOUND_ON_MAP_MS)
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [reports]
@@ -122,7 +124,7 @@ export function MapScreen() {
         id: r.id,
         position: r.location,
         html: pinHtml(r, r.id === selectedId),
-        size: withReward ? [96, 66] : [52, 48],
+        size: withReward ? [96, 66] : r.status === 'found' ? [120, 68] : [52, 48],
         label: `${r.name}, ${SPECIES_LABEL[r.species].toLowerCase()}`,
         onClick: () => select(r)
       };

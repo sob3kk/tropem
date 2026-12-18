@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
  *  #/            map
  *  #/r/:id       report detail
  *  #/r/:id/seen  report a sighting
- *  #/r/:id/mam   "Mam go!" — I have this animal
+ *  #/r/:id/mam   "Mam go!" — I have this animal ("To mój!" on a found one)
+ *  #/r/:id/edytuj  edit a post
+ *  #/moderacja   moderation (moderators only)
  *  #/czat/:id    chat about one "Mam go!" claim
  *  #/powiadomienia  notifications (bell)
  *  #/znalezione       "Znalazłem": found animals looking for their owner (a list, no map)
@@ -18,6 +20,8 @@ export type Route =
   | { name: 'report'; id: string }
   | { name: 'sighting'; id: string }
   | { name: 'claim'; id: string }
+  | { name: 'edit'; id: string }
+  | { name: 'admin' }
   | { name: 'chat'; id: string }
   | { name: 'inbox' }
   | { name: 'found' }
@@ -31,10 +35,12 @@ export function parse(hash: string): Route {
   if (parts[0] === 'r' && parts[1]) {
     if (parts[2] === 'seen') return { name: 'sighting', id: parts[1] };
     if (parts[2] === 'mam') return { name: 'claim', id: parts[1] };
+    if (parts[2] === 'edytuj') return { name: 'edit', id: parts[1] };
     return { name: 'report', id: parts[1] };
   }
   if (parts[0] === 'czat' && parts[1]) return { name: 'chat', id: parts[1] };
   if (parts[0] === 'powiadomienia') return { name: 'inbox' };
+  if (parts[0] === 'moderacja') return { name: 'admin' };
   if (parts[0] === 'znalezione') return parts[1] === 'nowe' ? { name: 'foundNew' } : { name: 'found' };
   if (parts[0] === 'new') return { name: 'new' };
   if (parts[0] === 'me') return { name: 'me' };
@@ -47,6 +53,8 @@ export function href(route: Route): string {
     case 'report': return `#/r/${route.id}`;
     case 'sighting': return `#/r/${route.id}/seen`;
     case 'claim': return `#/r/${route.id}/mam`;
+    case 'edit': return `#/r/${route.id}/edytuj`;
+    case 'admin': return '#/moderacja';
     case 'chat': return `#/czat/${route.id}`;
     case 'inbox': return '#/powiadomienia';
     case 'found': return '#/znalezione';

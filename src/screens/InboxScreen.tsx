@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Bell, Eye, Hand, HeartHandshake, MessageCircle, SearchX } from 'lucide-react';
+import { Bell, CalendarCheck, Eye, Hand, HeartHandshake, MessageCircle, SearchX } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAccount, useNotifications } from '../lib/hooks';
 import { timeAgo } from '../lib/format';
@@ -13,7 +13,8 @@ const ICON: Record<NotificationKind, typeof Bell> = {
   claim_accepted: MessageCircle,
   claim_rejected: SearchX,
   message: MessageCircle,
-  sighting: Eye
+  sighting: Eye,
+  checkin: CalendarCheck
 };
 
 /** Title, detail and destination of one notification. */
@@ -21,6 +22,13 @@ export function describe(n: AppNotification): { title: string; body: string; hre
   const who = n.actorName || 'Ktoś';
   const chat = n.claimId ? `#/czat/${n.claimId}` : '#/me';
   const report = n.reportId ? `#/r/${n.reportId}` : '#/me';
+  if (n.kind === 'checkin') {
+    return {
+      title: n.reportKind === 'found' ? 'Czy zwierzak dalej szuka właściciela?' : `Czy dalej szukasz: ${n.reportName}?`,
+      body: 'Odpowiedz w ogłoszeniu. Bez odpowiedzi w ciągu 3 dni ukryjemy je z mapy i listy.',
+      href: report
+    };
+  }
   if (n.reportKind === 'found') {
     // "To mój!" on a found animal: the finder decides, the owner waits.
     switch (n.kind) {
@@ -45,6 +53,8 @@ export function describe(n: AppNotification): { title: string; body: string; hre
       return { title: `Nowa wiadomość od ${who}`, body: `Rozmowa o: ${n.reportName}`, href: chat };
     case 'sighting':
       return { title: `Nowe widzenie: ${n.reportName}`, body: `${who} zgłosił(a), gdzie widział(a) Twojego zwierzaka.`, href: report };
+    default:
+      return { title: n.reportName, body: '', href: report };
   }
 }
 

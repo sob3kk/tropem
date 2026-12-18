@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { ChevronLeft, CircleCheck, Clock, Heart, House, MapPin, MessageCircle, Share, ShieldAlert, Trash2 } from 'lucide-react';
+import { ChevronLeft, CircleCheck, Clock, Heart, House, MapPin, MessageCircle, ShieldAlert, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useClaims, useUserId } from '../lib/hooks';
 import { dateTime, timeAgo } from '../lib/format';
 import { back, navigate } from '../lib/router';
 import type { Report, ReportStatus } from '../lib/types';
 import { useToast } from '../components/ui';
-import { Hero, OwnerClaims, PhotoViewer, shareReport } from './ReportScreen';
+import { BarActions, Hero, OwnerClaims, OwnerStatusBanner, PhotoViewer, ReportContentLink, shareReport } from './ReportScreen';
 import './report.css';
 import './ClaimScreen.css';
 import './FoundScreen.css';
@@ -58,9 +58,7 @@ export function FoundView({ report: r, onChanged }: { report: Report; onChanged:
           <div className="rs-bar-title" aria-hidden={!scrolled}>
             {r.name}
           </div>
-          <button type="button" className="icon-btn" aria-label="Udostępnij" onClick={() => shareReport(r, toast)}>
-            <Share size={20} aria-hidden="true" />
-          </button>
+          <BarActions report={r} isOwner={isAuthor} onShare={() => shareReport(r, toast)} />
         </div>
       </div>
 
@@ -94,6 +92,8 @@ export function FoundView({ report: r, onChanged }: { report: Report; onChanged:
             )}
           </div>
         </header>
+
+        {isAuthor && <OwnerStatusBanner report={r} onChanged={onChanged} />}
 
         {r.status === 'found' && (
           <div className="banner rs-found" role="status">
@@ -129,6 +129,7 @@ export function FoundView({ report: r, onChanged }: { report: Report; onChanged:
         <p className="xsmall muted fs-privacy">
           Na liście pokazujemy tylko ulicę i dzielnicę. Dokładne miejsce i kontakt znalazca podaje dopiero na czacie.
         </p>
+        {!isAuthor && <ReportContentLink kind="report" id={r.id} label="Zgłoś nadużycie — fałszywe lub obraźliwe ogłoszenie" />}
       </div>
 
       {r.status === 'lost' && (

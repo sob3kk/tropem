@@ -8,6 +8,10 @@ Sąsiedzka sieć do szukania zaginionych zwierząt. Strona działa w przeglądar
 - opcjonalna nagroda od właściciela (strona nie pośredniczy w płatnościach),
 - „Mam go!” — ktoś, kto ma zwierzę przy sobie, wysyła świeże zdjęcie; właściciel porównuje je i otwiera prywatny czat (tekst i zdjęcia) albo odpowiada „To nie mój zwierzak”,
 - „Znalezione” — lista zwierząt, które ktoś znalazł (bez mapy, tylko ulica i dzielnica), z filtrami Psy/Koty i „Blisko mnie”; właściciel klika „To mój!”, a znalazca decyduje i pisze pierwszy,
+- edycja ogłoszeń, cotygodniowe pytanie „Dalej szukam / Znalazł się” (dzwonek + jeden e-mail), ukrywanie po 3 dniach bez odpowiedzi,
+- odnalezione zwierzaki zostają na mapie 12 h z plakietką „Wrócił do domu!”,
+- właściciel może ukryć widzenie; limit 5 widzeń na godzinę na konto,
+- „Zgłoś nadużycie” przy ogłoszeniach i widzeniach (3 zgłoszenia ukrywają treść, 5 osób blokuje konto) i strona moderacji `#/moderacja`,
 - „Zgłoś / zablokuj” w rozmowie i powiadomienia pod dzwonkiem (bez e-maili),
 - przeglądanie bez konta, dodawanie po zalogowaniu przez Google lub Facebooka,
 - dane na żywo dla wszystkich użytkowników (Supabase) albo tryb demo w jednej przeglądarce.
@@ -33,6 +37,10 @@ Bez konfiguracji aplikacja działa w **trybie demo** (dane w przeglądarce, przy
 Klucz *anon* jest publiczny z założenia — dostęp do danych chronią reguły Row Level Security ze `schema.sql`.
 
 Bazę założoną starszą wersją `schema.sql` zaktualizuj plikami z [`supabase/migrations`](supabase/migrations) (po kolei, każdy raz).
+
+Moderator: po uruchomieniu `005` dodaj swoje konto w SQL Editor: `insert into public.admins (user_id) values ('<id z Authentication → Users>');`. Wtedy w zakładce „Moje” pojawi się „Moderacja zgłoszeń”.
+
+Cotygodniowy e-mail wysyła funkcja [`supabase/functions/checkin-email`](supabase/functions/checkin-email/index.ts) przez Resend. Potrzebuje własnej domeny — instrukcja jest na początku pliku. Bez niej pytanie pojawia się tylko pod dzwonkiem.
 
 ### Logowanie przez Google i Facebooka
 
@@ -66,4 +74,3 @@ Vite, React, TypeScript, Leaflet + OpenStreetMap, Supabase, vite-plugin-pwa.
 - powiadomienia push o zaginięciach w promieniu (Web Push działa na iOS 16.4+ dla aplikacji dodanych do ekranu początkowego),
 - generator plakatu PDF z kodem QR,
 - prawdziwy depozyt nagrody przez operatora płatności (wymaga umowy i działalności),
-- panel moderacji.

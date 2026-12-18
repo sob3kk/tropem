@@ -139,3 +139,13 @@
 .rs-viewer img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
 .rs-viewer-close { position: absolute; top: calc(var(--safe-top) + 10px); right: 12px; background: rgba(255, 255, 255, 0.16); color: #fff; box-shadow: none; }
 @keyframes rs-fade { from { opacity: 0; } }
+
+/* Weekly question, hidden sightings, abuse link (stage 4) */
+.rs-check { background: var(--accent-soft); color: var(--ink); }
+.rs-check svg { color: var(--accent); margin-top: 1px; }
+.rs-check.is-warn { background: #fff1cc; }
+.rs-check.is-warn svg { color: #7a4f00; }
+.rs-tl-item.is-hidden .rs-tl-body { opacity: 0.7; }
+.rs-tl-hidden { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; }
+.rs-tl-action { display: block; margin-top: 6px; }
+.rs-abuse-link { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; color: var(--muted); }

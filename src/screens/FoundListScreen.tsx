@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Clock, HeartHandshake, House, LocateFixed, Loader2, MapPin, Plus, RotateCw } from 'lucide-react';
 import { useGeolocation, useReports } from '../lib/hooks';
 import { distanceKm, distanceLabel, timeAgo } from '../lib/format';
-import type { Report } from '../lib/types';
+import { isListed, type Report } from '../lib/types';
 import { Chips, EmptyState, Skeleton, SpeciesIcon } from '../components/ui';
 import './FoundScreen.css';
 
@@ -25,7 +25,7 @@ export function FoundListScreen() {
   const posts = useMemo(
     () =>
       data
-        .filter((r) => r.kind === 'found' && r.status === 'lost')
+        .filter((r) => r.kind === 'found' && isListed(r))
         .filter((r) => filter === 'all' || r.species === filter)
         .map((r) => ({ r, km: geo.position ? distanceKm(geo.position, r.location) : null }))
         .filter((x) => !near || x.km === null || x.km <= NEAR_KM)

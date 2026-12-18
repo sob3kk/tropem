@@ -206,6 +206,7 @@ img { display: block; max-width: 100%; }
 .pin-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .pin-reward { background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.25); white-space: nowrap; }
 .pin.found .pin-avatar { background: var(--ok); }
+.pin-home { background: var(--ok); color: #fff; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.25); white-space: nowrap; }
 .dot-pin { width: 18px; height: 18px; border-radius: 50%; border: 3px solid #fff; background: var(--accent); box-shadow: 0 1px 6px rgba(0,0,0,.35); }
 .dot-pin.old { background: #8d8a83; }
 .dot-pin.start { background: var(--ink); }
@@ -259,3 +260,6 @@ img { display: block; max-width: 100%; }
   .tab-primary .tab-plus { width: auto; height: auto; background: none; border-radius: 0; }
   .screen { padding-inline: max(0px, calc((100% - 720px) / 2)); }
 }
+
+/* Stage 4: owner tools ------------------------------------------------------- */
+.ed-remove { position: absolute; top: -6px; right: -6px; width: 28px; height: 28px; border-radius: 14px; border: 2px solid var(--bg); background: var(--ink); color: var(--bg); display: flex; align-items: center; justify-content: center; padding: 0; }

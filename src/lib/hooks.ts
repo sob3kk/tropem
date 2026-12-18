@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
-import type { Account, AppNotification, Claim, LatLng, Message, Report, Sighting } from './types';
+import type { Account, AppNotification, BannedUser, Claim, LatLng, Message, ModItem, Report, Sighting } from './types';
 
 interface Loadable<T> {
   data: T;
@@ -41,6 +41,10 @@ export const useSightings = (id: string) => useLive<Sighting[]>(() => api.listSi
 export const useClaims = () => useLive<Claim[]>(() => api.listClaims(), [], []);
 export const useClaim = (id: string) => useLive<Claim | null>(() => api.getClaim(id), null, [id]);
 export const useMessages = (claimId: string) => useLive<Message[]>(() => api.listMessages(claimId), [], [claimId]);
+export const useIsAdmin = () => useLive<boolean>(() => api.isAdmin(), false, []);
+export const useAmIBanned = () => useLive<boolean>(() => api.amIBanned(), false, []);
+export const useModerationQueue = () => useLive<ModItem[]>(() => api.moderationQueue(), [], []);
+export const useBanned = () => useLive<BannedUser[]>(() => api.listBanned(), [], []);
 export const useNotifications = () => useLive<AppNotification[]>(() => api.listNotifications(), [], []);
 
 export function useUserId(): string | null {

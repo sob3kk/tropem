@@ -1,7 +1,7 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import {
   NotSignedInError, type Account, type Api, type AppNotification, type AuthApi, type Claim, type Message, type NewClaimInput,
-  type NewFoundInput, type NewReportInput, type NewSightingInput, type Provider, type Report, type ReportStatus, type Sighting, FOUND_TITLE, roundLocation
+  type NewFoundInput, type NewReportInput, type BannedUser, type EditReportInput, type ModItem, type NewSightingInput, type Provider, type Report, type ReportStatus, type Sighting, FOUND_TITLE, roundLocation
 } from './types';
 import { shrinkImage } from './image';
 import { finishRedirect, rememberReturn } from './authReturn';
@@ -20,7 +20,8 @@ function toReport(r: Row): Report {
     description: r.description ?? '', behaviour: r.behaviour ?? '', photoUrls: r.photo_urls ?? [],
     lastSeenAt: r.last_seen_at, location: { lat: r.lat, lng: r.lng }, placeLabel: r.place_label ?? '',
     status: r.status, alertRadiusKm: r.alert_radius_km, rewardTotal: Number(r.reward_total ?? 0),
-    sightingsCount: Number(r.sightings_count ?? 0), lastSightingAt: r.last_sighting_at ?? null
+    sightingsCount: Number(r.sightings_count ?? 0), lastSightingAt: r.last_sighting_at ?? null,
+    confirmedAt: r.confirmed_at ?? r.created_at, statusAt: r.status_at ?? r.created_at, modHidden: !!r.mod_hidden
   };
 }
 
@@ -28,7 +29,7 @@ function toSighting(r: Row): Sighting {
   return {
     id: r.id, reportId: r.report_id, userId: r.user_id, createdAt: r.created_at, seenAt: r.seen_at,
     location: { lat: r.lat, lng: r.lng }, placeLabel: r.place_label ?? '', certainty: r.certainty,
-    note: r.note ?? '', photoUrl: r.photo_url ?? null
+    note: r.note ?? '', photoUrl: r.photo_url ?? null, hidden: !!r.hidden, modHidden: !!r.mod_hidden
   };
 }
 
@@ -52,12 +53,25 @@ function toNotification(r: Row): AppNotification {
   };
 }
 
+/** "…/storage/v1/object/public/photos/<path>" → "<path>", for photos stored by this app. */
+function storagePath(publicUrl: string): string | null {
+  const m = publicUrl.match(/\/object\/public\/photos\/(.+)$/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+/** Set once the server says this account is blocked, so refusals can say why. */
+let bannedHint = false;
+
 /** Database errors in words a person understands. */
 function friendly(message: string): string {
   if (/claims_one_open|duplicate key/.test(message)) return 'Już wysłałeś(-aś) zgłoszenie dla tego zwierzaka.';
+  if (/row-level security/.test(message) && bannedHint) return 'Twoje konto jest zablokowane po zgłoszeniach innych osób. Moderator sprawdzi sprawę.';
   if (/row-level security/.test(message)) return 'Nie możesz tego zrobić — rozmowa lub ogłoszenie mogły zostać zamknięte.';
   if (/already answered/.test(message)) return 'Na to zgłoszenie już odpowiedziano.';
   if (/report closed/.test(message)) return 'To ogłoszenie jest już zamknięte.';
+  if (/sighting limit/.test(message)) return 'Możesz zgłosić najwyżej 5 widzeń na godzinę. Spróbuj trochę później.';
+  if (/own content/.test(message)) return 'To Twoja treść.';
+  if (/not a moderator/.test(message)) return 'Ta strona jest tylko dla moderatorów.';
   return message;
 }
 
@@ -235,6 +249,79 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     async setStatus(reportId, status: ReportStatus) {
       await userId();
       check(await sb.from('reports').update({ status }).eq('id', reportId));
+    },
+    async updateReport(reportId, input: EditReportInput) {
+      await userId();
+      const current = await this.getReport(reportId);
+      if (!current) throw new Error('Nie znaleziono ogłoszenia.');
+      const added = await Promise.all(input.newPhotos.map((f) => upload(f, current.kind === 'found' ? 'found' : 'reports')));
+      const keep = input.keepPhotos.filter((u) => current.photoUrls.includes(u));
+      const photoUrls = [...keep, ...added].slice(0, current.kind === 'found' ? 3 : 5);
+      const patch: Row = {
+        breed: input.breed, description: input.description, behaviour: input.behaviour, photo_urls: photoUrls,
+        lat: input.location.lat, lng: input.location.lng, place_label: input.placeLabel
+      };
+      if (current.kind === 'lost') Object.assign(patch, { name: input.name, reward: input.reward });
+      check(await sb.from('reports').update(patch).eq('id', reportId));
+      // Removed photos leave storage too.
+      const gone = current.photoUrls.filter((u) => !keep.includes(u)).map(storagePath).filter((p): p is string => !!p);
+      if (gone.length) await sb.storage.from('photos').remove(gone);
+    },
+    async confirmReport(reportId) {
+      const uid = await userId();
+      // The server sets confirmed_at to "now" whatever is sent.
+      check(await sb.from('reports').update({ confirmed_at: new Date().toISOString() }).eq('id', reportId));
+      await sb.from('notifications').update({ read_at: new Date().toISOString() })
+        .eq('user_id', uid).eq('kind', 'checkin').eq('report_id', reportId).is('read_at', null);
+    },
+    async setSightingHidden(sightingId, hidden) {
+      await userId();
+      check(await sb.rpc('set_sighting_hidden', { p_sighting: sightingId, p_hidden: hidden }));
+    },
+    async reportContent(target, id, reason) {
+      await userId();
+      check(await sb.rpc('report_content', { p_kind: target, p_id: id, p_reason: reason }));
+    },
+    async amIBanned() {
+      try {
+        await userId();
+      } catch {
+        return false;
+      }
+      const res = await sb.rpc('am_i_banned');
+      bannedHint = res.data === true;
+      return bannedHint;
+    },
+    async isAdmin() {
+      try {
+        await userId();
+      } catch {
+        return false;
+      }
+      const res = await sb.rpc('is_admin');
+      return res.data === true;
+    },
+    async moderationQueue() {
+      await userId();
+      const rows = check(await sb.rpc('moderation_queue')) as Row[];
+      return rows.map((r): ModItem => ({
+        targetKind: r.target_kind, targetId: r.target_id, reportId: r.report_id ?? null, createdAt: r.created_at, reasons: r.reasons ?? [],
+        reporters: r.reporters, authorId: r.author_id, authorName: r.author_name || 'Użytkownik', authorReports: r.author_reports,
+        authorBanned: !!r.author_banned, title: r.title ?? '', body: r.body ?? '', photoUrl: r.photo_url ?? null, hidden: !!r.hidden
+      }));
+    },
+    async moderate(target, id, action) {
+      await userId();
+      check(await sb.rpc('moderate', { p_kind: target, p_id: id, p_action: action }));
+    },
+    async setBanned(user, banned) {
+      await userId();
+      check(await sb.rpc('set_banned', { p_user: user, p_banned: banned }));
+    },
+    async listBanned() {
+      await userId();
+      const rows = check(await sb.rpc('banned_list')) as Row[];
+      return rows.map((r): BannedUser => ({ userId: r.user_id, name: r.name || 'Użytkownik', createdAt: r.created_at, reason: r.reason, auto: !!r.auto }));
     },
     async createClaim(input: NewClaimInput) {
       const uid = await userId();

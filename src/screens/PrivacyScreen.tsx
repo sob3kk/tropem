@@ -46,6 +46,9 @@ export function PrivacyScreen() {
             <li>„To mój!” wysyłaj tylko o własnym zwierzaku. Rozmowę rozpoczyna zawsze znalazca. Za oddanie zwierzaka nie wolno żądać pieniędzy.</li>
             <li>Zakazane są: fałszywe ogłoszenia i widzenia, sprzedaż zwierząt, żądanie pieniędzy z góry, obraźliwe treści i podawanie cudzych danych osobowych.</li>
             <li>Nagroda w ogłoszeniu to prywatna deklaracja właściciela. Tropem nie pośredniczy w płatnościach i nie odpowiada za ich wykonanie. Nigdy nie płać nikomu przed odzyskaniem zwierzęcia.</li>
+            <li>Raz w tygodniu pytamy autora (pod dzwonkiem i jednym e-mailem), czy ogłoszenie jest aktualne. Bez odpowiedzi w ciągu 3 dni ukrywamy je z mapy i listy — autor może je przywrócić.</li>
+            <li>Jedno konto może zgłosić najwyżej 5 widzeń na godzinę. Właściciel zwierzaka może ukryć widzenie, które uważa za fałszywe.</li>
+            <li>Każdy może zgłosić nadużycie. Ogłoszenie lub widzenie zgłoszone przez 3 różne osoby ukrywamy do decyzji moderatora, a konto zgłoszone przez 5 różnych osób blokujemy do jego decyzji.</li>
             <li>Możemy ukryć lub usunąć treści łamiące te zasady i zablokować konto, które je łamie.</li>
             <li>Serwis działa w miarę możliwości, bez gwarancji ciągłości działania i bez gwarancji odnalezienia zwierzęcia.</li>
           </ul>
@@ -56,7 +59,8 @@ export function PrivacyScreen() {
             <li><strong>Z konta Google lub Facebook:</strong> imię i nazwisko, adres e-mail, zdjęcie profilowe i identyfikator konta. Nie dostajemy Twojego hasła.</li>
             <li><strong>„Znalazłem”:</strong> zdjęcia i opis znalezionego zwierzaka są publiczne, ale miejsce znalezienia zapisujemy tylko z dokładnością do około 100 m i pokazujemy jako ulicę i dzielnicę, bez mapy.</li>
             <li><strong>„Mam go!”, „To mój!” i czat:</strong> zdjęcie zwierzęcia, opis oraz wiadomości i zdjęcia z rozmowy. Widzą je tylko obie strony rozmowy. Rozmówca widzi Twoje imię (bez nazwiska i e-maila).</li>
-            <li><strong>Zgłoszenia nadużyć i blokady</strong> — żeby moderator mógł sprawdzić zgłoszenie i chronić użytkowników.</li>
+            <li><strong>Zgłoszenia nadużyć i blokady</strong> — żeby moderator mógł sprawdzić zgłoszenie i chronić użytkowników. Moderator widzi zgłoszoną treść, a przy zgłoszonej rozmowie jej ostatnie wiadomości.</li>
+            <li><strong>Adres e-mail</strong> służy tylko do cotygodniowego pytania, czy Twoje ogłoszenie jest aktualne. Nie wysyłamy innych e-maili.</li>
             <li><strong>To, co dodajesz:</strong> ogłoszenia, opisy, zdjęcia zwierząt oraz miejsca i godziny widzeń. Te treści są <strong>publiczne</strong> — widzi je każdy odwiedzający.</li>
             <li><strong>Lokalizacja urządzenia:</strong> tylko gdy na to pozwolisz, i tylko w Twojej przeglądarce — żeby pokazać mapę wokół Ciebie. Nie zapisujemy jej na serwerze.</li>
             <li><strong>Dane techniczne:</strong> adres IP i informacje o przeglądarce, które trafiają do dostawców usług niżej przy wczytywaniu strony i map.</li>
